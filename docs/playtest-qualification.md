@@ -1,4 +1,4 @@
-# Better Magic Chunk Anchors — playtest qualification inventory
+# Powered Chunk Loaders — playtest qualification inventory
 
 **Local verification:** `verifyFull` passed all 12 Forge GameTests with Build 131 provider inputs, without a maintenance tool or agent session. The local receipt is `build/gametest/56845b94-a34e-473f-8263-add046cde767/execution.json`. This verifies the source fixture, not a packaged Anchors JAR or a shared world.
 
