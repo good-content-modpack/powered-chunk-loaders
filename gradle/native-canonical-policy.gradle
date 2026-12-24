@@ -18,7 +18,7 @@ def runDirectory = project.file(nativeRun.workingDirectory).canonicalFile
 def inputs = file('.native-fixture-inputs/' + runDirectory.name).canonicalFile
 def snapshot = file('gradle/canonical-malum-policy')
 def script = file('scripts/native_canonical_policy.py')
-def canonicalRoot = file(providers.environmentVariable('BC_CANONICAL_PACK_ROOT').orElse('/home/dev/better-content-modpack').get())
+def canonicalRoot = file(providers.environmentVariable('BC_CANONICAL_PACK_ROOT').orElse('/home/dev/good-content-modpack').get())
 // Same owning mod, ONLY the actual gameTestServer RunConfig. No client/server/datagen attachment.
 nativeRun.mods.getByName(project.property('mod_id').toString()).source(fixture)
 nativeRun.property('bc.source.anchors.canonicalInputs', inputs.absolutePath)
@@ -54,7 +54,7 @@ tasks.register('nativeCanonicalPolicyTest', Test) {
     testClassesDirs = fixtureTests.output.classesDirs
     classpath = fixtureTests.runtimeClasspath
     useJUnitPlatform()
-    filter { includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.CanonicalPolicyFixtureTest') }
+    filter { includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.CanonicalPolicyFixtureTest') }
     systemProperty('bc.source.anchors.testSnapshot', snapshot.absolutePath)
     systemProperty('bc.source.anchors.testEvidence', layout.buildDirectory.dir('native-canonical-api-controls').get().asFile.absolutePath)
 }

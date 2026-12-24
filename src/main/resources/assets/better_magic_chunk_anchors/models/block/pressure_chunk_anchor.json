@@ -1,4 +1,0 @@
-{
-  "parent": "better_magic_chunk_anchors:block/chunk_anchor_base",
-  "textures": {"rune": "minecraft:block/iron_block"}
-}

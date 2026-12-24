@@ -1,0 +1,12 @@
+{
+  "replace": false,
+  "values": [
+    { "id": "spirit_shard_trading:power_spirit", "required": false },
+    { "id": "spirit_shard_trading:motion_spirit", "required": false },
+    { "id": "spirit_shard_trading:endurance_spirit", "required": false },
+    { "id": "spirit_shard_trading:renewal_spirit", "required": false },
+    { "id": "spirit_shard_trading:control_spirit", "required": false },
+    "malum:eldritch_spirit",
+    "malum:umbral_spirit"
+  ]
+}

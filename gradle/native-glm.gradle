@@ -115,12 +115,12 @@ tasks.register('nativeGlmAbiTest', Test) {
     classpath = fixtureTests.runtimeClasspath
     useJUnitPlatform()
     filter {
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.FixtureGlmAbiTest')
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.ArsDispatchScopeTest')
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.ArsDecodeObserverAbiTest')
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.RootParseExtractionTest')
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.CodecDispatchLedgerTest')
-        includeTestsMatching('com.bettercontent.bettermagicchunkanchors.nativefixture.RegistryCallbackTraceTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.FixtureGlmAbiTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.ArsDispatchScopeTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.ArsDecodeObserverAbiTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.RootParseExtractionTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.CodecDispatchLedgerTest')
+        includeTestsMatching('com.goodcontent.poweredchunkloaders.nativefixture.RegistryCallbackTraceTest')
     }
     systemProperty('bc.anchors.glm.compiledClasses', fixture.output.classesDirs.asPath)
     doFirst {
@@ -139,7 +139,7 @@ tasks.register('verifyNativeGlmSourceControls') {
         def bindings = JsonOutput.toJson(projectionBindings()).getBytes('UTF-8')
         exec {
             standardInput = new ByteArrayInputStream(bindings)
-            environment('BC_CANONICAL_PACK_ROOT', file(providers.environmentVariable('BC_CANONICAL_PACK_ROOT').orElse('/home/dev/better-content-modpack').get()).absolutePath)
+            environment('BC_CANONICAL_PACK_ROOT', file(providers.environmentVariable('BC_CANONICAL_PACK_ROOT').orElse('/home/dev/good-content-modpack').get()).absolutePath)
             environment('BC_ANCHORS_GLM_TEST_EVIDENCE', layout.buildDirectory.dir('native-glm-controls').get().asFile.absolutePath)
             commandLine('python3', '-B', file('scripts/test_native_glm.py'))
         }

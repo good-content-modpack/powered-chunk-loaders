@@ -13,7 +13,7 @@ spec = importlib.util.spec_from_file_location('policy', Path(__file__).with_name
 p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 REPO = Path(__file__).resolve().parents[1]
-ROOT = Path(os.environ.get('BC_CANONICAL_PACK_ROOT', '/home/dev/better-content-modpack'))
+ROOT = Path(os.environ.get('BC_CANONICAL_PACK_ROOT', '/home/dev/good-content-modpack'))
 SNAPSHOT = REPO / 'gradle/canonical-malum-policy'
 E = Path(os.environ.get('BC_ANCHORS_POLICY_TEST_EVIDENCE_DIR', REPO / 'build/native-canonical-controls')) / str(uuid.uuid4())
 E.mkdir(parents=True)

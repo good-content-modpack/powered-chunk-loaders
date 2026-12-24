@@ -3,11 +3,11 @@
   "extra_declaration_configurations": [],
   "roles": [
     {
-      "coordinate": "bettercontent.local.anchors:better-compat-fixes:0.1.9",
+      "coordinate": "goodcontent.local.anchors:cross-mod-fixes-and-tweaks:0.1.9",
       "role": "canonical_producer",
-      "repository": "better-compat-fixes",
-      "mod_id": "better_compat_fixes",
-      "artifact": "better-compat-fixes-0.1.9.jar",
+      "repository": "cross-mod-fixes-and-tweaks",
+      "mod_id": "cross_mod_fixes",
+      "artifact": "cross-mod-fixes-and-tweaks-0.1.9.jar",
       "reviewed_glm_indexes": {
         "data/forge/loot_modifiers/global_loot_modifiers.json": {
           "sha256": "26bfe32a9cfd700841860980530ca1b01d3f02966be36d273398cb49d5f64df0",
@@ -17,11 +17,11 @@
       }
     },
     {
-      "coordinate": "bettercontent.local.anchors:better-gameplay-notices:1.0.1",
+      "coordinate": "goodcontent.local.anchors:hud-notification-library:1.0.1",
       "role": "canonical_producer",
-      "repository": "better-gameplay-notices",
-      "mod_id": "better_gameplay_notices",
-      "artifact": "better-gameplay-notices-1.0.1.jar"
+      "repository": "hud-notification-library",
+      "mod_id": "hud_notifications",
+      "artifact": "hud-notification-library-1.0.1.jar"
     },
     {
       "coordinate": "com.simibubi.create:create-1.20.1:6.0.8-291",

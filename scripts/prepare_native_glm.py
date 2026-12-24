@@ -165,12 +165,12 @@ def prepare(bindings_path, pack_root, profile, output):
     for relative in ('build.gradle.kts', 'gradle/native-canonical-policy.gradle', 'gradle/native-glm.gradle',
         'scripts/native_canonical_policy.py', 'scripts/prepare_native_glm.py',
         'src/nativeFixture/resources/bc_anchors_fixture_glm.mixins.json',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glm/AnchorsFixtureGlm.java',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glm/DecodedRowProofRules.java',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glm/ArsDispatchScope.java',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glmmixin/RegistryCodecDecodeMixin.java',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glmmixin/RootCodecBodyMixin.java',
-        'src/nativeFixture/java/com/bettercontent/bettermagicchunkanchors/nativefixture/glmmixin/FixtureGlmLoadMixin.java'):
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glm/AnchorsFixtureGlm.java',
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glm/DecodedRowProofRules.java',
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glm/ArsDispatchScope.java',
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glmmixin/RegistryCodecDecodeMixin.java',
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glmmixin/RootCodecBodyMixin.java',
+        'src/nativeFixture/java/com/goodcontent/poweredchunkloaders/nativefixture/glmmixin/FixtureGlmLoadMixin.java'):
         read(ROOT / relative, inputs)
     scope_bytes = read(SCOPE, inputs)
     scope = json.loads(scope_bytes)

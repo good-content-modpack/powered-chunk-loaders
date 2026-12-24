@@ -11,7 +11,7 @@ import uuid
 import zipfile
 
 REPO = Path(__file__).resolve().parents[1]
-ROOT = Path(os.environ.get('BC_CANONICAL_PACK_ROOT', '/home/dev/better-content-modpack'))
+ROOT = Path(os.environ.get('BC_CANONICAL_PACK_ROOT', '/home/dev/good-content-modpack'))
 E = Path(os.environ.get('BC_ANCHORS_GLM_TEST_EVIDENCE', REPO / 'build/native-glm-controls')) / str(uuid.uuid4())
 E.mkdir(parents=True)
 def module(name, path):
@@ -113,11 +113,11 @@ class GlmRecipeControls(unittest.TestCase):
     def test_both_archive_roles_reject_every_new_fixture_shape(self):
         entries = ['bc_anchors_fixture_glm.mixins.json', 'bc_anchors_fixture_glm_scope.json',
                    'glm-scope.json', 'scripts/prepare_native_glm.py',
-                   'com/bettercontent/bettermagicchunkanchors/nativefixture/glm/DecodedRowProofRules.class',
-                   'com/bettercontent/bettermagicchunkanchors/nativefixture/glm/RegistryCallbackBudget.class',
-                   'com/bettercontent/bettermagicchunkanchors/nativefixture/glm/RegistryCallbackSnapshot.class',
-                   'com/bettercontent/bettermagicchunkanchors/nativefixture/glm/RegistryCallbackTrace.class',
-                   'com/bettercontent/bettermagicchunkanchors/nativefixture/glmmixin/RegistryCallbackTraceMixin.class', p.INDEX]
+                   'com/goodcontent/poweredchunkloaders/nativefixture/glm/DecodedRowProofRules.class',
+                   'com/goodcontent/poweredchunkloaders/nativefixture/glm/RegistryCallbackBudget.class',
+                   'com/goodcontent/poweredchunkloaders/nativefixture/glm/RegistryCallbackSnapshot.class',
+                   'com/goodcontent/poweredchunkloaders/nativefixture/glm/RegistryCallbackTrace.class',
+                   'com/goodcontent/poweredchunkloaders/nativefixture/glmmixin/RegistryCallbackTraceMixin.class', p.INDEX]
         for role in ['runtime-reobf', 'sources']:
             for i, entry in enumerate(entries):
                 path = E / f'{role}-leak-{i}.zip'

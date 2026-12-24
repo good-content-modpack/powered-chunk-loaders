@@ -1,0 +1,6 @@
+{
+  "variants": {
+    "active=false": {"model": "powered_chunk_loaders:block/flux_chunk_anchor"},
+    "active=true": {"model": "powered_chunk_loaders:block/flux_chunk_anchor"}
+  }
+}

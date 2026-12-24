@@ -1,0 +1,9 @@
+{
+  "block.powered_chunk_loaders.flux_chunk_anchor": "Flux Chunk Anchor",
+  "block.powered_chunk_loaders.kinetic_chunk_anchor": "Kinetic Chunk Anchor",
+  "block.powered_chunk_loaders.source_chunk_anchor": "Source Chunk Anchor",
+  "block.powered_chunk_loaders.lifeforce_chunk_anchor": "Lifeforce Chunk Anchor",
+  "block.powered_chunk_loaders.pressure_chunk_anchor": "Pressure Chunk Anchor",
+  "block.powered_chunk_loaders.soul_chunk_anchor": "Soul Chunk Anchor",
+  "block.powered_chunk_loaders.spirit_chunk_anchor": "Spirit Chunk Anchor"
+}

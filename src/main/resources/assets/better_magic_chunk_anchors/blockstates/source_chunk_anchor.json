@@ -1,6 +1,0 @@
-{
-  "variants": {
-    "active=false": {"model": "better_magic_chunk_anchors:block/source_chunk_anchor"},
-    "active=true": {"model": "better_magic_chunk_anchors:block/source_chunk_anchor"}
-  }
-}

@@ -13,15 +13,15 @@ def nativeRun = minecraft.runs.getByName('gameTestServer')
 def token = new File(nativeRun.workingDirectory).name
 def receipt = new File(nativeRun.workingDirectory, 'canonical-custom-providers.json')
 def providersRequired = [
-    [mod_id: 'better_compat_fixes', artifact: 'better-compat-fixes-0.1.9.jar', repository: 'better-compat-fixes', notation: 'bettercontent.local.anchors:better-compat-fixes:0.1.9'],
-    [mod_id: 'better_gameplay_notices', artifact: 'better-gameplay-notices-1.0.1.jar', repository: 'better-gameplay-notices', notation: 'bettercontent.local.anchors:better-gameplay-notices:1.0.1']
+    [mod_id: 'cross_mod_fixes', artifact: 'cross-mod-fixes-and-tweaks-0.1.9.jar', repository: 'cross-mod-fixes-and-tweaks', notation: 'goodcontent.local.anchors:cross-mod-fixes-and-tweaks:0.1.9'],
+    [mod_id: 'hud_notifications', artifact: 'hud-notification-library-1.0.1.jar', repository: 'hud-notification-library', notation: 'goodcontent.local.anchors:hud-notification-library:1.0.1']
 ]
 // FG globally resolves __obfuscated configurations: unbound pure tasks must not register missing coordinates.
 if (binding.present) {
     repositories.flatDir {
         name = 'canonicalAnchorsProviders'
         dirs(binding.get())
-        content { includeGroup('bettercontent.local.anchors') }
+        content { includeGroup('goodcontent.local.anchors') }
     }
     providersRequired.each { row -> dependencies.add(fixture.runtimeOnlyConfigurationName, fg.deobf(row.notation)) }
 }

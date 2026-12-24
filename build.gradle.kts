@@ -19,7 +19,7 @@ val modAuthors = property("mod_authors") as String
 val modDescription = property("mod_description") as String
 val modLicense = property("mod_license") as String
 
-group = "com.bettercontent"
+group = "com.goodcontent"
 version = modVersion
 
 base { archivesName.set(property("artifact_name") as String) }

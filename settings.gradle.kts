@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 
-rootProject.name = "better-magic-chunk-anchors"
+rootProject.name = "powered-chunk-loaders"

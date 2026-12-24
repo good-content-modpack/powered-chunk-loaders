@@ -1,0 +1,4 @@
+{
+  "parent": "powered_chunk_loaders:block/chunk_anchor_base",
+  "textures": {"rune": "minecraft:block/crying_obsidian"}
+}
