@@ -49,7 +49,7 @@ public final class AnchorSavedData extends SavedData {
 
     public boolean hasRestorableAnchor(ServerLevel level, BlockPos pos) {
         String dimension = level.dimension().location().toString();
-        return records.values().stream().anyMatch(record -> record.restorable && record.dimension.equals(dimension) && record.pos.equals(pos));
+        return records.values().stream().anyMatch(record -> record.restorable && com.goodcontent.poweredchunkloaders.AnchorConfig.LOADING.get(record.variant).get() && record.dimension.equals(dimension) && record.pos.equals(pos));
     }
 
     public boolean hasRestorableAnchor(BlockPos pos) {

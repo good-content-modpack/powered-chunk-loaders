@@ -43,7 +43,7 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         if (level == null || level.isClientSide) return InteractionResult.SUCCESS;
         if (player.getItemInHand(hand).isEmpty()) {
             player.displayClientMessage(Component.literal("Kinetic Chunk Anchor: " + chargeText() +
-                    (level.hasNeighborSignal(worldPosition) ? " (redstone disabled)" : anchor.ticketsActive() ? " (active)" : " (starved)")), true);
+                    (!AnchorConfig.LOADING.get(variant()).get() ? " (loading disabled)" : level.hasNeighborSignal(worldPosition) ? " (redstone disabled)" : anchor.ticketsActive() ? " (active)" : " (starved)")), true);
             return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;

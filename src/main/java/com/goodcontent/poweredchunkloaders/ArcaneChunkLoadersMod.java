@@ -33,6 +33,8 @@ public final class ArcaneChunkLoadersMod {
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, AnchorConfig.SPEC);
 
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
+        MinecraftForge.EVENT_BUS.addListener(Atmosphere::tick);
+        AtmosphericPackets.register();
         ForgeChunkManager.setForcedChunkLoadingCallback(MOD_ID, (level, helper) -> {
             var invalidOwners = new ArrayList<>(helper.getBlockTickets().keySet());
             invalidOwners.removeIf(pos -> AnchorSavedData.get(level).hasRestorableAnchor(level, pos));
@@ -42,7 +44,9 @@ public final class ArcaneChunkLoadersMod {
 
     private void addCreativeItems(BuildCreativeModeTabContentsEvent event) {
         if (event.getTabKey() == CreativeModeTabs.FUNCTIONAL_BLOCKS) {
-            AnchorVariant.values();
+            event.accept(AnchorRegistries.RECEIVER.get());
+            event.accept(AnchorRegistries.SUPPLIER.get());
+            event.accept(AnchorRegistries.DIFFUSER.get());
             AnchorRegistries.ANCHORS.values().forEach(block -> event.accept(block.get()));
         }
     }

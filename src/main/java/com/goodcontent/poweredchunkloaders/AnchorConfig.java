@@ -4,6 +4,10 @@ import net.minecraftforge.common.ForgeConfigSpec;
 
 public final class AnchorConfig {
     public static final ForgeConfigSpec SPEC;
+    public static final java.util.Map<AnchorVariant, ForgeConfigSpec.BooleanValue> LOADING = new java.util.EnumMap<>(AnchorVariant.class);
+    public static final ForgeConfigSpec.ConfigValue<String> ATMOSPHERE;
+    public static final ForgeConfigSpec.BooleanValue AETHEREUM;
+    public static final ForgeConfigSpec.IntValue SOURCE_PER_CHUNK_SECOND;
     public static final ForgeConfigSpec.IntValue FE_CAPACITY;
     public static final ForgeConfigSpec.IntValue FE_PER_TICK;
     public static final ForgeConfigSpec.IntValue SOURCE_CAPACITY;
@@ -43,6 +47,12 @@ public final class AnchorConfig {
         KINETIC_MIN_RPM = builder.defineInRange("minimum_rpm", 32, 1, 256);
         KINETIC_STRESS_IMPACT = builder.defineInRange("stress_impact", 64.0, 0.0, 4096.0);
         KINETIC_CHARGE_RATE = builder.defineInRange("service_ticks_gained_per_powered_tick", 2, 1, 100);
+        builder.pop();
+        builder.push("loading");
+        for (var variant : AnchorVariant.values()) LOADING.put(variant, builder.define(variant.id(), true));
+        AETHEREUM = builder.define("aethereum_anchor", true);
+        ATMOSPHERE = builder.define("atmosphere", "minecraft:the_nether", value -> value instanceof String s && net.minecraft.resources.ResourceLocation.tryParse(s) != null);
+        SOURCE_PER_CHUNK_SECOND = builder.defineInRange("source_per_chunk_second", 2, 1, 10000);
         builder.pop();
         SPEC = builder.build();
     }

@@ -42,7 +42,8 @@ public final class AnchorData {
         owner.passiveCharge();
         boolean redstoneDisabled = level.hasNeighborSignal(owner.anchorPos());
         boolean active = false;
-        if (!redstoneDisabled) active = owner.consumePower(level.getGameTime());
+        boolean enabled = com.goodcontent.poweredchunkloaders.AnchorConfig.LOADING.get(owner.variant()).get();
+        if (enabled && !redstoneDisabled) active = owner.consumePower(level.getGameTime());
 
         if (active != ticketsActive) {
             setTickets(level, owner.anchorPos(), active);
@@ -66,7 +67,7 @@ public final class AnchorData {
 
         if (--syncCountdown <= 0 || visualChanged) {
             syncCountdown = 20;
-            updateSaved(owner, redstoneDisabled ? "redstone_disabled" : active ? "active" : "starved");
+            updateSaved(owner, !enabled ? "loading_disabled" : redstoneDisabled ? "redstone_disabled" : active ? "active" : "starved");
         }
     }
 

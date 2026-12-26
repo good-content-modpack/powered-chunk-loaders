@@ -1,4 +1,7 @@
 {
+  "block.powered_chunk_loaders.aethereum_anchor": "Aethereum Anchor",
+  "block.powered_chunk_loaders.aethereum_supplier": "Aethereum Supplier",
+  "block.powered_chunk_loaders.aetheric_diffuser": "Aetheric Diffuser",
   "block.powered_chunk_loaders.flux_chunk_anchor": "Flux Chunk Anchor",
   "block.powered_chunk_loaders.kinetic_chunk_anchor": "Kinetic Chunk Anchor",
   "block.powered_chunk_loaders.source_chunk_anchor": "Source Chunk Anchor",

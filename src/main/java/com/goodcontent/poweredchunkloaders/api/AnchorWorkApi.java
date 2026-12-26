@@ -27,7 +27,11 @@ public final class AnchorWorkApi {
     var ticket=(CompoundTag)entry;if(ticket.getLong("Chunk")!=chunk.toLong())continue;
     for(var owner:ticket.getList("TickingBlocks",Tag.TAG_COMPOUND)){
      var pos=NbtUtils.readBlockPos((CompoundTag)owner);
-     if(level.hasChunkAt(pos)&&level.getBlockEntity(pos) instanceof AnchorAccess anchor)return Optional.of(anchor.anchorId());
+     if(!level.hasChunkAt(pos))continue;
+     var block=level.getBlockEntity(pos);
+     if(block instanceof AnchorAccess anchor)return Optional.of(anchor.anchorId());
+     if(block instanceof com.goodcontent.poweredchunkloaders.AtmosphericBlock.Node node
+         &&node.getBlockState().is(com.goodcontent.poweredchunkloaders.AnchorRegistries.RECEIVER.get()))return Optional.of(node.id());
     }
    }
   }

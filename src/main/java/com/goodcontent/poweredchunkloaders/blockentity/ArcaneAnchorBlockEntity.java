@@ -123,7 +123,7 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
         }
         if (held.isEmpty()) {
             player.displayClientMessage(Component.literal(variant.displayName() + ": " + chargeText() +
-                    (level.hasNeighborSignal(worldPosition) ? " (redstone disabled)" : anchor.ticketsActive() ? " (active)" : " (starved)")), true);
+                    (!AnchorConfig.LOADING.get(variant()).get() ? " (loading disabled)" : level.hasNeighborSignal(worldPosition) ? " (redstone disabled)" : anchor.ticketsActive() ? " (active)" : " (starved)")), true);
             return InteractionResult.CONSUME;
         }
         return InteractionResult.PASS;

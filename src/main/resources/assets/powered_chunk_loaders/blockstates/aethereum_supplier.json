@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "powered_chunk_loaders:block/aethereum_supplier"
+    }
+  }
+}

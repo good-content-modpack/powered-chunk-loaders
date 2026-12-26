@@ -44,5 +44,17 @@ public final class AnchorRegistries {
             () -> BlockEntityType.Builder.of(KineticAnchorBlockEntity::new, ANCHORS.get(AnchorVariant.KINETIC).get()).build(null)
     );
 
+    private static RegistryObject<Block> node(String name, AtmosphericBlock.Kind kind) {
+        RegistryObject<Block> block = BLOCKS.register(name, () -> new AtmosphericBlock(kind));
+        ITEMS.register(name, () -> new BlockItem(block.get(), new Item.Properties()));
+        return block;
+    }
+
+    public static final RegistryObject<Block> RECEIVER = node("aethereum_anchor", AtmosphericBlock.Kind.ANCHOR);
+    public static final RegistryObject<Block> SUPPLIER = node("aethereum_supplier", AtmosphericBlock.Kind.SUPPLIER);
+    public static final RegistryObject<Block> DIFFUSER = node("aetheric_diffuser", AtmosphericBlock.Kind.DIFFUSER);
+    public static final RegistryObject<BlockEntityType<AtmosphericBlock.Node>> NODE = BLOCK_ENTITIES.register("atmospheric_node",
+            () -> BlockEntityType.Builder.of(AtmosphericBlock.Node::new, RECEIVER.get(), SUPPLIER.get(), DIFFUSER.get()).build(null));
+
     private AnchorRegistries() {}
 }
