@@ -31,6 +31,15 @@ class GlmRecipeControls(unittest.TestCase):
     def projection(self, scope=None, inventory=None, root=None, override=None):
         return p.project(scope or SCOPE, 'anchors', root or ROOT_INDEX, inventory or INVENTORY, override or (lambda resource: False))
 
+    def test_only_two_out_of_domain_namespace_renames(self):
+        current = (ROOT / 'kubejs' / p.INDEX).read_bytes()
+        self.assertEqual(SCOPE['canonical_Root_index_sha256'], p.sha(current))
+        prior = current.replace(b'"wild_fruit_trees:no_propagules"', b'"better_wild_fruit_trees:no_propagules"').replace(
+            b'"seed_nurseries:propagation"', b'"better_bumblezone_crops:propagation"')
+        self.assertEqual('9b0ed9960fe69febf4d07b517fa8afac28b002bdf322acd91e363629c453dcf3', p.sha(prior))
+        self.assertNotEqual(SCOPE['canonical_Root_index_sha256'], p.sha(prior))
+        self.assertEqual(self.projection(root=json.loads(prior)), self.projection())
+
     def test_actual18_roots_D16_Root16_typed13_and_all207_rows(self):
         data = self.projection()
         self.assertEqual(18, len(BINDINGS['originals']))

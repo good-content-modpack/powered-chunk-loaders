@@ -365,7 +365,7 @@
       "sha256": "3dce68e06b6ff6447ba81c5ba1a361baf70303be36bf797e14db40b04574154a"
     }
   },
-  "canonical_Root_index_sha256": "9b0ed9960fe69febf4d07b517fa8afac28b002bdf322acd91e363629c453dcf3",
+  "canonical_Root_index_sha256": "726fcde1b9794784b25d6535045953454bb0ebb31b7372be0b90e28f694fb01d",
   "runtime_class_witnesses": {
     "com.mojang.serialization.MapCodec$MapCodecCodec": "d93dce192f408cc96859d964bd8f69f1e8f232c8b2f526e367fea81ff9fe9d7a",
     "com.mojang.serialization.Decoder": "0dca86764cdfda2adebfa9fc47d0cc23277978e0a11d9ddf92090bfc59c6b45f",
