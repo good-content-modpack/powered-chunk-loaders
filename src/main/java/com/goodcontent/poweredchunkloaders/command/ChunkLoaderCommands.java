@@ -72,6 +72,10 @@ public final class ChunkLoaderCommands {
             return 0;
         }
         AnchorSavedData data = AnchorSavedData.get(source.getServer().overworld());
+        if (data.isReadOnly()) {
+            source.sendFailure(Component.literal("The saved anchor registry needs recovery; no tickets or records were removed."));
+            return 0;
+        }
         AnchorSavedData.Record record = data.byId(id);
         if (record == null) {
             source.sendFailure(Component.literal("Unknown chunk anchor " + id));
@@ -87,7 +91,7 @@ public final class ChunkLoaderCommands {
         level.getChunkAt(record.pos());
         BlockEntity blockEntity = level.getBlockEntity(record.pos());
         if (!(blockEntity instanceof AnchorAccess anchor) || !anchor.anchorId().equals(id)) {
-            data.remove(id);
+            data.removeOwned(id, record.dimension(), record.pos(), record.variant());
             source.sendFailure(Component.literal("The recorded anchor no longer exists; its stale entry was removed."));
             return 0;
         }
@@ -96,18 +100,27 @@ public final class ChunkLoaderCommands {
             source.sendFailure(Component.literal("No collision-free destination exists near " + format(record.pos()) + "."));
             return 0;
         }
-        player.teleportTo(level, safe.getX() + 0.5, safe.getY(), safe.getZ() + 0.5, player.getYRot(), player.getXRot());
+        double x = safe.getX() + 0.5, y = safe.getY(), z = safe.getZ() + 0.5;
+        if (!player.teleportTo(level, x, y, z, java.util.Set.of(), player.getYRot(), player.getXRot())
+                || player.serverLevel() != level || player.distanceToSqr(x, y, z) > 0.01) {
+            source.sendFailure(Component.literal("Teleport to the chunk anchor was refused or redirected."));
+            return 0;
+        }
         source.sendSuccess(() -> Component.literal("Teleported to " + record.variant().displayName() + " at " + format(record.pos()) + "."), false);
         return 1;
     }
 
     private static BlockPos findSafeDestination(ServerLevel level, BlockPos anchor) {
+        var border = level.getWorldBorder();
         for (int dy = 1; dy <= 5; dy++) {
             for (int radius = 0; radius <= 4; radius++) {
                 for (int dx = -radius; dx <= radius; dx++) {
                     for (int dz = -radius; dz <= radius; dz++) {
                         if (radius > 0 && Math.abs(dx) != radius && Math.abs(dz) != radius) continue;
                         BlockPos feet = anchor.offset(dx, dy, dz);
+                        double x = feet.getX() + 0.5, z = feet.getZ() + 0.5;
+                        if (x <= border.getMinX() || x >= border.getMaxX()
+                                || z <= border.getMinZ() || z >= border.getMaxZ()) continue;
                         if (level.getBlockState(feet).isAir() && level.getBlockState(feet.above()).isAir()
                                 && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), net.minecraft.core.Direction.UP)) return feet;
                     }

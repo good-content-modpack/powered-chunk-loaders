@@ -12,6 +12,7 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelReader;
 import net.minecraft.world.level.block.RenderShape;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.entity.BlockEntityType;
@@ -30,6 +31,9 @@ public final class KineticAnchorBlock extends KineticBlock implements IBE<Kineti
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<net.minecraft.world.level.block.Block, BlockState> builder) { builder.add(ArcaneAnchorBlock.ACTIVE); }
     @Override public RenderShape getRenderShape(BlockState state) { return RenderShape.MODEL; }
     @Override public Direction.Axis getRotationAxis(BlockState state) { return Direction.Axis.Y; }
+    @Override public boolean hasShaftTowards(LevelReader level, BlockPos pos, BlockState state, Direction face) {
+        return face.getAxis() == getRotationAxis(state);
+    }
     @Override public Class<KineticAnchorBlockEntity> getBlockEntityClass() { return KineticAnchorBlockEntity.class; }
     @Override public BlockEntityType<? extends KineticAnchorBlockEntity> getBlockEntityType() { return AnchorRegistries.KINETIC_ANCHOR.get(); }
 

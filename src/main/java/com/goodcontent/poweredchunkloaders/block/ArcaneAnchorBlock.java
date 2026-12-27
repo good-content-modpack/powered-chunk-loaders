@@ -60,10 +60,6 @@ public class ArcaneAnchorBlock extends BaseEntityBlock {
         super.setPlacedBy(level, pos, state, placer, stack);
         if (placer instanceof Player player && level.getBlockEntity(pos) instanceof ArcaneAnchorBlockEntity anchor) {
             anchor.placedBy(player);
-            if (player instanceof ServerPlayer serverPlayer) {
-                net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new ArcaneAnchorProgressEvent(
-                        serverPlayer, anchor.anchorId(), ArcaneAnchorProgressEvent.Stage.PLACED));
-            }
         }
     }
 

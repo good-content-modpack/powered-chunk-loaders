@@ -14,6 +14,7 @@ import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.NbtUtils;
 import net.minecraft.nbt.Tag;
 import net.minecraft.resources.ResourceLocation;
@@ -172,6 +173,64 @@ public final class AnchorLifecycleGameTests {
         }
     }
 
+    @GameTest(templateNamespace = ArcaneChunkLoadersMod.MOD_ID, template = "blank", timeoutTicks = 100)
+    public static void malformedSavedBuffersDoNotPayForService(GameTestHelper helper) {
+        var soul = detachedAnchor(helper, AnchorVariant.SOUL);
+        var negative = new CompoundTag();
+        negative.putInt("soul", -1);
+        soul.load(negative);
+        helper.assertTrue(!soul.consumePower(0) && soul.chargeFraction() == 0, "Negative soul data must safely starve");
+
+        var spirit = detachedAnchor(helper, AnchorVariant.SPIRIT);
+        var source = new CompoundTag();
+        var inventory = new CompoundTag();
+        inventory.putInt("Size", 0);
+        source.put("spirits", inventory);
+        spirit.load(source);
+        var items = spirit.getCapability(ForgeCapabilities.ITEM_HANDLER).orElseThrow(IllegalStateException::new);
+        helper.assertTrue(items.getSlots() == 1 && !spirit.consumePower(0), "Zero saved size must not remove the real slot");
+
+        inventory.putInt("Size", 2);
+        var extra = new ItemStack(Items.DIRT).save(new CompoundTag());
+        extra.putInt("Slot", 1);
+        var contents = new ListTag();
+        contents.add(extra);
+        inventory.put("Items", contents);
+        spirit.load(source);
+        helper.assertTrue(items.getSlots() == 1 && !spirit.consumePower(0), "Unexpected slots must not offer free service");
+        helper.assertTrue(spirit.saveWithoutMetadata().getCompound("spirits").equals(inventory),
+                "Unexpected contents must be retained for recovery");
+
+        extra.putInt("Slot", 0);
+        inventory.putInt("Size", 1);
+        spirit.load(source);
+        helper.assertTrue(!spirit.consumePower(0) && items.getStackInSlot(0).is(Items.DIRT),
+                "A stale invalid spirit must remain extractable without contributing service");
+
+        var lifeforce = detachedAnchor(helper, AnchorVariant.LIFEFORCE);
+        var water = new CompoundTag();
+        water.put("lifeforce", new FluidStack(Fluids.WATER, AnchorConfig.LIFEFORCE_PER_TICK.get()).writeToNBT(new CompoundTag()));
+        lifeforce.load(water);
+        helper.assertTrue(!lifeforce.consumePower(0) && lifeforce.chargeFraction() == 0,
+                "Saved non-lifeforce fluid must not pay for service");
+        helper.assertTrue(lifeforce.saveWithoutMetadata().getCompound("lifeforce").equals(water.getCompound("lifeforce")),
+                "Refusing the debit must preserve the fluid");
+
+        var sourceAnchor = detachedAnchor(helper, AnchorVariant.SOURCE);
+        var overfull = new CompoundTag();
+        overfull.putInt("source", Integer.MAX_VALUE);
+        sourceAnchor.load(overfull);
+        sourceAnchor.addSource(0);
+        sourceAnchor.addSource(5);
+        helper.assertTrue(sourceAnchor.getSource() == Integer.MAX_VALUE, "Overfull Source must not be deleted by an insertion");
+        helper.succeed();
+    }
+
+    private static ArcaneAnchorBlockEntity detachedAnchor(GameTestHelper helper, AnchorVariant variant) {
+        var block = (ArcaneAnchorBlock) AnchorRegistries.ANCHORS.get(variant).get();
+        return (ArcaneAnchorBlockEntity) block.newBlockEntity(helper.absolutePos(ANCHOR), block.defaultBlockState());
+    }
+
     @GameTest(templateNamespace = ArcaneChunkLoadersMod.MOD_ID, template = "blank", timeoutTicks = 160)
     public static void tickingTicketsFollowPowerRedstoneAndRemoval(GameTestHelper helper) {
         helper.setBlock(ANCHOR, AnchorRegistries.ANCHORS.get(AnchorVariant.FLUX).get());
@@ -212,6 +271,20 @@ public final class AnchorLifecycleGameTests {
                 .receiveEnergy(AnchorConfig.FE_PER_TICK.get() * 100, false);
         helper.startSequence()
                 .thenWaitUntil(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)), "owned anchor"))
+                .thenExecute(() -> {
+                    var owner = helper.absolutePos(ANCHOR);
+                    var saved = anchor.saveWithoutMetadata();
+                    helper.assertTrue(saved.getBoolean("ticketsActive"), "fixture must retain powered intent");
+                    for (long key : centeredChunks(owner)) {
+                        var chunk = new ChunkPos(key);
+                        net.minecraftforge.common.world.ForgeChunkManager.forceChunk(helper.getLevel(),
+                                ArcaneChunkLoadersMod.MOD_ID, owner, chunk.x, chunk.z, false, true);
+                    }
+                    assertTickets(helper, owner, Set.of(), "powered NBT fixture without owned tickets");
+                    anchor.load(saved);
+                })
+                .thenWaitUntil(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)),
+                        "first tick rebuilds actual ticket ownership after loaded intent"))
                 .thenExecute(() -> {
                     try {
                         AnchorSavedData live = AnchorSavedData.get(helper.getLevel());

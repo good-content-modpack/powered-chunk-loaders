@@ -30,14 +30,17 @@ public final class ArcaneChunkLoadersMod {
         AnchorRegistries.BLOCK_ENTITIES.register(modBus);
         modBus.addListener(this::addCreativeItems);
         modBus.addListener(this::registerGameTests);
+        modBus.addListener(AnchorConfig::onConfigChange);
         ModLoadingContext.get().registerConfig(ModConfig.Type.SERVER, AnchorConfig.SPEC);
 
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
         MinecraftForge.EVENT_BUS.addListener(Atmosphere::tick);
         AtmosphericPackets.register();
         ForgeChunkManager.setForcedChunkLoadingCallback(MOD_ID, (level, helper) -> {
+            var data = AnchorSavedData.get(level);
+            if (data.isReadOnly()) return;
             var invalidOwners = new ArrayList<>(helper.getBlockTickets().keySet());
-            invalidOwners.removeIf(pos -> AnchorSavedData.get(level).hasRestorableAnchor(level, pos));
+            invalidOwners.removeIf(pos -> data.hasRestorableAnchor(level, pos));
             invalidOwners.forEach(helper::removeAllTickets);
         });
     }

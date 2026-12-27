@@ -52,6 +52,36 @@ final class AethereumAllocationTest {
         assertEquals(State.STANDBY, plan(LOCAL, List.of(a), SUPPLIERS, 0, x -> true).states().get(a.id()));
     }
 
+    @Test void paidCenterIsReusedForTheValidatedUnionButNeverPaysADifferentChunk() {
+        var staleFirst = anchor(1, REMOTE, 0, 1, 1);
+        var validSecond = anchor(2, REMOTE, 0, 1, 0);
+        var initial = plan(LOCAL, List.of(validSecond, staleFirst), SUPPLIERS, 9, c -> false);
+        assertEquals(Set.of(staleFirst.id()), Set.copyOf(initial.ticketOwners().values()));
+        var paidCenter = Set.of(new Chunk(REMOTE, 0, 0));
+        var restored = plan(LOCAL, List.of(validSecond), SUPPLIERS, 8, c -> false, paidCenter);
+        assertEquals(Set.of(validSecond.id()), Set.copyOf(restored.ticketOwners().values()));
+        assertEquals(9, restored.ticketOwners().size());
+        assertEquals(8, restored.unpaidCount(paidCenter));
+        var unrelated = Set.of(new Chunk(LOCAL, 0, 0));
+        assertEquals(State.STARVED, plan(LOCAL, List.of(validSecond), SUPPLIERS, 8, c -> false, unrelated).states().get(validSecond.id()));
+    }
+
+    @Test void collidingIdentitiesAcrossDimensionsDoNotBillOrTakeOwnership() {
+        var result = plan(LOCAL, List.of(anchor(7, LOCAL, 0, 1, 99), anchor(7, REMOTE, 16, 1, 99),
+                anchor(3, LOCAL, 64, 0, 0)), SUPPLIERS, 1, c -> false);
+        assertEquals(Set.of(new Chunk(LOCAL,4,0)), result.ticketOwners().keySet());
+        assertFalse(result.states().containsKey(new UUID(0, 7)));
+    }
+
+    @Test void signedSupplierBucketsKeepExactCircularBoundaries() {
+        var suppliers = List.of(new Column(-256, 0), new Column(10_000, 10_000));
+        var inside = anchor(1, REMOTE, -128, 0, 2);
+        var outside = anchor(2, REMOTE, -127, 0, 1);
+        var result = plan(LOCAL, List.of(outside, inside), suppliers, 2, c -> false);
+        assertEquals(State.SUPPLIED, result.states().get(inside.id()));
+        assertEquals(State.DISCONNECTED, result.states().get(outside.id()));
+    }
+
     @Test void noAtmosphericCreditOrFreeRestartAfterBlackout() {
         var anchors = List.of(anchor(1, LOCAL, 0, 0, 0), anchor(2, REMOTE, 0, 0, 0));
         var full = plan(LOCAL, anchors, SUPPLIERS, 200, c -> false);

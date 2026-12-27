@@ -1,6 +1,7 @@
 package com.goodcontent.poweredchunkloaders.blockentity;
 
 import com.goodcontent.poweredchunkloaders.AnchorConfig;
+import com.goodcontent.poweredchunkloaders.AnchorMath;
 import com.goodcontent.poweredchunkloaders.AnchorRegistries;
 import com.goodcontent.poweredchunkloaders.AnchorVariant;
 import com.goodcontent.poweredchunkloaders.block.ArcaneAnchorBlock;
@@ -19,6 +20,8 @@ import java.util.UUID;
 public final class KineticAnchorBlockEntity extends KineticBlockEntity implements AnchorAccess {
     private final AnchorData anchor = new AnchorData();
     private int charge;
+    private int lastCapacity;
+    private long retainedCharge;
 
     public KineticAnchorBlockEntity(BlockPos pos, BlockState state) {
         super(AnchorRegistries.KINETIC_ANCHOR.get(), pos, state);
@@ -36,7 +39,7 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         }
     }
 
-    public void placedBy(Player player) { anchor.placedBy(player.getUUID(), player.getGameProfile().getName()); setChanged(); }
+    public void placedBy(Player player) { anchor.placedBy(player.getUUID(), player.getGameProfile().getName(), false); setChanged(); }
     public void removed() { if (level instanceof ServerLevel) anchor.onRemoved(this); }
 
     public InteractionResult interact(Player player, InteractionHand hand) {
@@ -54,19 +57,33 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
     @Override public AnchorVariant variant() { return AnchorVariant.KINETIC; }
     @Override public UUID anchorId() { return anchor.id(); }
     @Override public void passiveCharge() {
+        int capacity = reconcileCapacity();
         if (!isOverStressed() && Math.abs(getSpeed()) >= AnchorConfig.KINETIC_MIN_RPM.get()) {
-            charge = Math.min(AnchorConfig.KINETIC_CAPACITY.get(), charge + AnchorConfig.KINETIC_CHARGE_RATE.get());
-            setChanged();
+            int next = AnchorMath.chargeWithCapacity(charge, AnchorConfig.KINETIC_CHARGE_RATE.get(), capacity);
+            if (next != charge) { charge = next; setChanged(); }
         }
     }
+    private int reconcileCapacity() {
+        int capacity = AnchorConfig.KINETIC_CAPACITY.get();
+        if (lastCapacity != capacity || charge > capacity) {
+            var adjusted = AnchorMath.reconcileKineticCapacity(charge, retainedCharge, lastCapacity, capacity);
+            charge = adjusted.active();
+            retainedCharge = adjusted.retained();
+            lastCapacity = adjusted.lastCapacity();
+            setChanged();
+        }
+        return capacity;
+    }
     @Override public boolean consumePower(long gameTime) {
+        reconcileCapacity();
         if (charge <= 0) return false;
         charge--;
         setChanged();
         return true;
     }
-    @Override public double chargeFraction() { return com.goodcontent.poweredchunkloaders.AnchorMath.chargeFraction(charge, AnchorConfig.KINETIC_CAPACITY.get()); }
-    @Override public String chargeText() { return charge + " / " + AnchorConfig.KINETIC_CAPACITY.get() + " service ticks"; }
+    @Override public double chargeFraction() { return AnchorMath.chargeFraction(charge, AnchorConfig.KINETIC_CAPACITY.get()); }
+    @Override public String chargeText() { return charge + " / " + AnchorConfig.KINETIC_CAPACITY.get() + " service ticks"
+            + (retainedCharge > 0 ? " (" + retainedCharge + " retained above cap)" : ""); }
     @Override public void setVisualActive(boolean active) {
         if (level != null && getBlockState().getValue(ArcaneAnchorBlock.ACTIVE) != active)
             level.setBlock(worldPosition, getBlockState().setValue(ArcaneAnchorBlock.ACTIVE, active), 3);
@@ -78,10 +95,14 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         super.write(tag, clientPacket);
         anchor.save(tag);
         tag.putInt("charge", charge);
+        tag.putInt("chargeLastCapacity", lastCapacity);
+        tag.putLong("chargeRetainedAboveCap", retainedCharge);
     }
     @Override protected void read(CompoundTag tag, boolean clientPacket) {
         super.read(tag, clientPacket);
         anchor.load(tag);
-        charge = tag.getInt("charge");
+        charge = Math.max(0, tag.getInt("charge"));
+        lastCapacity = Math.max(0, tag.getInt("chargeLastCapacity"));
+        retainedCharge = Math.max(0L, tag.getLong("chargeRetainedAboveCap"));
     }
 }

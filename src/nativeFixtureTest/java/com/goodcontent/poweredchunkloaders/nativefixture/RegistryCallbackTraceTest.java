@@ -29,7 +29,7 @@ public final class RegistryCallbackTraceTest {
         var n = new ClassNode(); new ClassReader(bytes).accept(n, 0); return n;
     }
     private static byte[] sdk() throws Exception {
-        try (var input = ClassLoader.getSystemResourceAsStream(OWNER + ".class")) {
+        try (var input = RegistryCallbackTraceTest.class.getResourceAsStream("/" + OWNER + ".class")) {
             assertNotNull(input); return input.readAllBytes();
         }
     }

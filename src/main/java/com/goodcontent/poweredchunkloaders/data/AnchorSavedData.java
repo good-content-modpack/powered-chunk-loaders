@@ -1,6 +1,7 @@
 package com.goodcontent.poweredchunkloaders.data;
 
 import com.goodcontent.poweredchunkloaders.AnchorVariant;
+import com.goodcontent.poweredchunkloaders.ArcaneChunkLoadersMod;
 import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -21,6 +22,16 @@ public final class AnchorSavedData extends SavedData {
     private static final String KEY = "powered_chunk_loaders_anchors";
     private static final int SCHEMA_VERSION = 1;
     private final Map<UUID, Record> records = new LinkedHashMap<>();
+    private CompoundTag unreadable;
+
+    public boolean isReadOnly() { return unreadable != null; }
+
+    private static AnchorSavedData preserve(CompoundTag raw, String reason) {
+        ArcaneChunkLoadersMod.LOGGER.error("Anchor registry is read-only; retaining original records and tickets: {}", reason);
+        var data = new AnchorSavedData();
+        data.unreadable = raw.copy();
+        return data;
+    }
 
     public static AnchorSavedData get(ServerLevel level) {
         MinecraftServer server = level.getServer();
@@ -28,9 +39,13 @@ public final class AnchorSavedData extends SavedData {
     }
 
     public UUID register(ServerLevel level, UUID requested, BlockPos pos, AnchorVariant variant, UUID placerId, String placerName) {
+        if (isReadOnly()) return requested;
         String dimension = level.dimension().location().toString();
         Record collision = records.get(requested);
-        UUID id = collision != null && (!collision.dimension.equals(dimension) || !collision.pos.equals(pos)) ? UUID.randomUUID() : requested;
+        UUID id = requested;
+        if (collision != null && (!collision.dimension.equals(dimension) || !collision.pos.equals(pos))) {
+            do { id = UUID.randomUUID(); } while (records.containsKey(id));
+        }
         records.put(id, new Record(id, dimension, pos.immutable(), variant, placerId, placerName, "starved", 0.0, "empty", false));
         setDirty();
         return id;
@@ -38,13 +53,21 @@ public final class AnchorSavedData extends SavedData {
 
     public void update(ServerLevel level, UUID id, BlockPos pos, AnchorVariant variant, UUID placerId, String placerName,
                        String state, double chargeFraction, String chargeText, boolean restorable) {
-        records.put(id, new Record(id, level.dimension().location().toString(), pos.immutable(), variant, placerId, placerName,
-                state, chargeFraction, chargeText, restorable));
-        setDirty();
+        if (isReadOnly()) return;
+        var updated = new Record(id, level.dimension().location().toString(), pos.immutable(), variant, placerId, placerName,
+                state, chargeFraction, chargeText, restorable);
+        if (!updated.equals(records.put(id, updated))) setDirty();
     }
 
-    public void remove(UUID id) {
-        if (records.remove(id) != null) setDirty();
+    public Record removeOwned(UUID id, String dimension, BlockPos pos, AnchorVariant variant) {
+        if (isReadOnly()) return null;
+        Record record = records.get(id);
+        if (record == null || !record.dimension.equals(dimension) || !record.pos.equals(pos) || record.variant != variant) {
+            return null;
+        }
+        records.remove(id);
+        setDirty();
+        return record;
     }
 
     public boolean hasRestorableAnchor(ServerLevel level, BlockPos pos) {
@@ -69,6 +92,7 @@ public final class AnchorSavedData extends SavedData {
 
     @Override
     public CompoundTag save(CompoundTag tag) {
+        if (unreadable != null) return unreadable.copy();
         tag.putInt("schema", SCHEMA_VERSION);
         ListTag list = new ListTag();
         records.values().forEach(record -> list.add(record.save()));
@@ -78,14 +102,18 @@ public final class AnchorSavedData extends SavedData {
 
     public static AnchorSavedData load(CompoundTag tag) {
         int schema = tag.contains("schema", Tag.TAG_INT) ? tag.getInt("schema") : 0;
-        if (schema != SCHEMA_VERSION) {
-            throw new IllegalStateException("Unsupported Arcane Chunkloaders save schema " + schema
-                    + "; expected " + SCHEMA_VERSION + ". Refusing to rewrite world data.");
+        if (schema != SCHEMA_VERSION) return preserve(tag, "unsupported schema " + schema);
+        if (!(tag.get("anchors") instanceof ListTag list)
+                || (!list.isEmpty() && list.getElementType() != Tag.TAG_COMPOUND)) {
+            return preserve(tag, "expected a list of anchor compounds");
         }
         AnchorSavedData data = new AnchorSavedData();
-        for (Tag raw : tag.getList("anchors", Tag.TAG_COMPOUND)) {
-            Record record = Record.load((CompoundTag) raw);
-            if (record != null) data.records.put(record.id, record);
+        for (int index = 0; index < list.size(); index++) {
+            Record record = Record.load(list.getCompound(index));
+            if (record == null) return preserve(tag, "invalid anchor at index " + index);
+            if (data.records.putIfAbsent(record.id, record) != null) {
+                return preserve(tag, "duplicate anchor UUID " + record.id);
+            }
         }
         return data;
     }
@@ -108,9 +136,12 @@ public final class AnchorSavedData extends SavedData {
         }
 
         static Record load(CompoundTag tag) {
-            if (!tag.hasUUID("id") || !tag.contains("dimension") || !tag.contains("variant")) return null;
+            if (!tag.hasUUID("id") || !tag.contains("dimension", Tag.TAG_STRING)
+                    || !tag.contains("pos", Tag.TAG_LONG) || !tag.contains("variant", Tag.TAG_STRING)) return null;
             try {
-                return new Record(tag.getUUID("id"), new ResourceLocation(tag.getString("dimension")).toString(),
+                ResourceLocation dimension = new ResourceLocation(tag.getString("dimension"));
+                if (dimension.getPath().isEmpty()) return null;
+                return new Record(tag.getUUID("id"), dimension.toString(),
                         BlockPos.of(tag.getLong("pos")), AnchorVariant.valueOf(tag.getString("variant")),
                         tag.hasUUID("placerId") ? tag.getUUID("placerId") : null, tag.getString("placerName"),
                         tag.getString("state"), tag.getDouble("chargeFraction"), tag.getString("chargeText"), tag.getBoolean("restorable"));

@@ -15,6 +15,8 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket;
@@ -52,11 +54,14 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     private int soul;
     private int soulServiceCreditTicks;
     private int spiritServiceCreditTicks;
+    private Tag quarantinedSpirits;
     private final FluidTank lifeforce = new FluidTank(AnchorConfig.LIFEFORCE_CAPACITY.get(), this::isLifeEssence) {
         @Override protected void onContentsChanged() { setChanged(); }
     };
     private final ItemStackHandler spirits = new ItemStackHandler(1) {
-        @Override public boolean isItemValid(int slot, @Nonnull ItemStack stack) { return stack.is(MALUM_SPIRITS); }
+        @Override public boolean isItemValid(int slot, @Nonnull ItemStack stack) {
+            return quarantinedSpirits == null && stack.is(MALUM_SPIRITS);
+        }
         @Override public int getSlotLimit(int slot) { return AnchorConfig.SPIRIT_CAPACITY.get(); }
         @Override protected void onContentsChanged(int slot) { setChanged(); }
     };
@@ -99,7 +104,7 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     }
 
     public void placedBy(Player player) {
-        anchor.placedBy(player.getUUID(), player.getGameProfile().getName());
+        anchor.placedBy(player.getUUID(), player.getGameProfile().getName(), player instanceof net.minecraft.server.level.ServerPlayer);
         setChanged();
     }
 
@@ -182,7 +187,7 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
 
     private boolean consumeLifeforce() {
         int cost = AnchorConfig.LIFEFORCE_PER_TICK.get();
-        if (lifeforce.getFluidAmount() < cost) return false;
+        if (validLifeforceAmount() < cost) return false;
         lifeforce.drain(cost, net.minecraftforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
         return true;
     }
@@ -205,7 +210,7 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     private boolean consumeTimedSpirit() {
         if (spiritServiceCreditTicks == 0) {
             ItemStack stack = spirits.getStackInSlot(0);
-            if (stack.isEmpty()) return false;
+            if (stack.isEmpty() || !stack.is(MALUM_SPIRITS)) return false;
             AnchorMath.TimedServiceDebit debit = AnchorMath.consumeTimedServiceTick(
                     stack.getCount(), 0, AnchorConfig.SPIRIT_INTERVAL.get());
             if (!debit.consumed()) return false;
@@ -222,10 +227,10 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
         return switch (variant) {
             case FLUX -> ratio(fe, AnchorConfig.FE_CAPACITY.get());
             case SOURCE -> ratio(source, AnchorConfig.SOURCE_CAPACITY.get());
-            case LIFEFORCE -> ratio(lifeforce.getFluidAmount(), AnchorConfig.LIFEFORCE_CAPACITY.get());
+            case LIFEFORCE -> ratio(validLifeforceAmount(), AnchorConfig.LIFEFORCE_CAPACITY.get());
             case PRESSURE -> ratio(air, AnchorConfig.AIR_CAPACITY.get());
             case SOUL -> timedRatio(soul, soulServiceCreditTicks, AnchorConfig.SOUL_CAPACITY.get(), AnchorConfig.SOUL_INTERVAL.get());
-            case SPIRIT -> timedRatio(spirits.getStackInSlot(0).getCount(), spiritServiceCreditTicks, AnchorConfig.SPIRIT_CAPACITY.get(), AnchorConfig.SPIRIT_INTERVAL.get());
+            case SPIRIT -> timedRatio(validSpiritCount(), spiritServiceCreditTicks, AnchorConfig.SPIRIT_CAPACITY.get(), AnchorConfig.SPIRIT_INTERVAL.get());
             case KINETIC -> 0.0;
         };
     }
@@ -240,10 +245,11 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
         return switch (variant) {
             case FLUX -> fe + " / " + AnchorConfig.FE_CAPACITY.get() + " FE";
             case SOURCE -> source + " / " + AnchorConfig.SOURCE_CAPACITY.get() + " Source";
-            case LIFEFORCE -> lifeforce.getFluidAmount() + " / " + AnchorConfig.LIFEFORCE_CAPACITY.get() + " mB life essence";
+            case LIFEFORCE -> validLifeforceAmount() + " / " + AnchorConfig.LIFEFORCE_CAPACITY.get() + " mB life essence";
             case PRESSURE -> air + " / " + AnchorConfig.AIR_CAPACITY.get() + " air";
             case SOUL -> soul + " / " + AnchorConfig.SOUL_CAPACITY.get() + " soul energy; " + soulServiceCreditTicks + " prepaid ticks";
-            case SPIRIT -> spirits.getStackInSlot(0).getCount() + " / " + AnchorConfig.SPIRIT_CAPACITY.get() + " spirits; " + spiritServiceCreditTicks + " prepaid ticks";
+            case SPIRIT -> validSpiritCount() + " / " + AnchorConfig.SPIRIT_CAPACITY.get() + " spirits; "
+                    + spiritServiceCreditTicks + " prepaid ticks" + (quarantinedSpirits == null ? "" : "; saved inventory needs recovery");
             case KINETIC -> "not kinetic";
         };
     }
@@ -266,6 +272,16 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
         return id != null && id.toString().equals("bloodmagic:life_essence_fluid");
     }
 
+    private int validLifeforceAmount() {
+        FluidStack fluid = lifeforce.getFluid();
+        return !fluid.isEmpty() && isLifeEssence(fluid) ? fluid.getAmount() : 0;
+    }
+
+    private int validSpiritCount() {
+        ItemStack stack = spirits.getStackInSlot(0);
+        return stack.is(MALUM_SPIRITS) ? stack.getCount() : 0;
+    }
+
     @Override protected void saveAdditional(CompoundTag tag) {
         super.saveAdditional(tag);
         anchor.save(tag);
@@ -276,23 +292,44 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
         tag.putInt("soulServiceCreditTicks", soulServiceCreditTicks);
         tag.putInt("spiritServiceCreditTicks", spiritServiceCreditTicks);
         tag.put("lifeforce", lifeforce.writeToNBT(new CompoundTag()));
-        tag.put("spirits", spirits.serializeNBT());
+        tag.put("spirits", quarantinedSpirits != null ? quarantinedSpirits.copy() : spirits.serializeNBT());
     }
 
     @Override public void load(CompoundTag tag) {
         super.load(tag);
         anchor.load(tag);
-        fe = tag.getInt("fe");
-        source = tag.getInt("source");
-        air = tag.getInt("air");
-        soul = tag.getInt("soul");
+        fe = Math.max(0, tag.getInt("fe"));
+        source = Math.max(0, tag.getInt("source"));
+        air = Math.max(0, tag.getInt("air"));
+        soul = Math.max(0, tag.getInt("soul"));
         soulServiceCreditTicks = Math.max(0, tag.getInt("soulServiceCreditTicks"));
         spiritServiceCreditTicks = Math.max(0, tag.getInt("spiritServiceCreditTicks"));
         if (tag.contains("lifeforce")) lifeforce.readFromNBT(tag.getCompound("lifeforce"));
-        if (tag.contains("spirits")) spirits.deserializeNBT(tag.getCompound("spirits"));
+        loadSpirits(tag.get("spirits"));
     }
 
-    @Override public CompoundTag getUpdateTag() { return saveWithoutMetadata(); }
+    private void loadSpirits(Tag raw) {
+        quarantinedSpirits = null;
+        CompoundTag fixed = new CompoundTag();
+        fixed.putInt("Size", 1);
+        if (raw instanceof CompoundTag saved && (saved.get("Items") == null || saved.get("Items") instanceof ListTag)) {
+            ListTag items = saved.getList("Items", Tag.TAG_COMPOUND);
+            if ((saved.get("Items") == null || ((ListTag) saved.get("Items")).size() == items.size())
+                    && (items.isEmpty() || (items.size() == 1 && items.getCompound(0).contains("Slot", Tag.TAG_INT)
+                    && items.getCompound(0).getInt("Slot") == 0 && !ItemStack.of(items.getCompound(0)).isEmpty()))) {
+                // The saved Size is advisory, not allowed to change the one-slot capability.
+                fixed.put("Items", items.copy());
+            } else quarantinedSpirits = raw.copy();
+        } else if (raw != null) quarantinedSpirits = raw.copy();
+        // Unrecognized entries are retained verbatim on disk; their slot is reserved until recovery.
+        spirits.deserializeNBT(fixed);
+    }
+
+    @Override public CompoundTag getUpdateTag() {
+        CompoundTag tag = saveWithoutMetadata();
+        if (quarantinedSpirits != null) tag.put("spirits", spirits.serializeNBT());
+        return tag;
+    }
     @Override public ClientboundBlockEntityDataPacket getUpdatePacket() { return ClientboundBlockEntityDataPacket.create(this); }
     @Override public void onDataPacket(Connection connection, ClientboundBlockEntityDataPacket packet) { if (packet.getTag() != null) load(packet.getTag()); }
 
@@ -324,24 +361,39 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     @Override public int getSource() { return variant == AnchorVariant.SOURCE ? source : 0; }
     @Override public int getMaxSource() { return variant == AnchorVariant.SOURCE ? AnchorConfig.SOURCE_CAPACITY.get() : 0; }
     @Override public void setMaxSource(int max) {}
-    @Override public int setSource(int amount) { source = Math.max(0, Math.min(AnchorConfig.SOURCE_CAPACITY.get(), amount)); setChanged(); return source; }
-    @Override public int addSource(int amount) { int accepted = Math.min(Math.max(0, amount), AnchorConfig.SOURCE_CAPACITY.get() - source); source += accepted; setChanged(); return source; }
-    @Override public int removeSource(int amount) { int removed = Math.min(Math.max(0, amount), source); source -= removed; setChanged(); return source; }
+    @Override public int setSource(int amount) {
+        if (variant != AnchorVariant.SOURCE) return 0;
+        int updated = Math.max(0, Math.min(AnchorConfig.SOURCE_CAPACITY.get(), amount));
+        if (updated != source) { source = updated; setChanged(); }
+        return source;
+    }
+    @Override public int addSource(int amount) {
+        if (variant != AnchorVariant.SOURCE) return 0;
+        int accepted = AnchorMath.acceptedInsertion(source, AnchorConfig.SOURCE_CAPACITY.get(), amount);
+        if (accepted > 0) { source += accepted; setChanged(); }
+        return source;
+    }
+    @Override public int removeSource(int amount) {
+        if (variant != AnchorVariant.SOURCE) return 0;
+        int removed = Math.min(Math.max(0, amount), source);
+        if (removed > 0) { source -= removed; setChanged(); }
+        return source;
+    }
 
-    @Override public float getPressure() { return getBaseVolume() <= 0 ? 0.0f : air / (float) getBaseVolume(); }
+    @Override public float getPressure() { return Math.min(20.0F, Math.max(0, air) / (float) getBaseVolume()); }
     @Override public int getAir() { return air; }
     @Override public void addAir(int amount) {
         air = (int) Math.max(0L, Math.min((long) AnchorConfig.AIR_CAPACITY.get(), (long) air + amount));
         setChanged();
     }
-    @Override public int getBaseVolume() { return Math.max(1, AnchorConfig.AIR_CAPACITY.get() / 20); }
+    @Override public int getBaseVolume() { return AnchorMath.pressureVolume(AnchorConfig.AIR_CAPACITY.get()); }
     @Override public void setBaseVolume(int volume) {}
     @Override public int getVolume() { return getBaseVolume(); }
     @Override public float maxPressure() { return 20.0f; }
 
     private final class EnergyBuffer implements IEnergyStorage {
         @Override public int receiveEnergy(int maxReceive, boolean simulate) {
-            int accepted = Math.min(Math.max(0, maxReceive), AnchorConfig.FE_CAPACITY.get() - fe);
+            int accepted = AnchorMath.acceptedInsertion(fe, AnchorConfig.FE_CAPACITY.get(), maxReceive);
             if (!simulate && accepted > 0) { fe += accepted; setChanged(); }
             return accepted;
         }

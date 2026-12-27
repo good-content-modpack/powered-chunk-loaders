@@ -24,6 +24,7 @@ public final class AnchorConfig {
     public static final ForgeConfigSpec.IntValue KINETIC_MIN_RPM;
     public static final ForgeConfigSpec.DoubleValue KINETIC_STRESS_IMPACT;
     public static final ForgeConfigSpec.IntValue KINETIC_CHARGE_RATE;
+    private static volatile java.util.Set<AnchorVariant> invalidCapacityPairs = java.util.Set.of();
 
     static {
         ForgeConfigSpec.Builder builder = new ForgeConfigSpec.Builder();
@@ -55,6 +56,32 @@ public final class AnchorConfig {
         SOURCE_PER_CHUNK_SECOND = builder.defineInRange("source_per_chunk_second", 2, 1, 10000);
         builder.pop();
         SPEC = builder.build();
+    }
+
+    static void onConfigChange(net.minecraftforge.fml.event.config.ModConfigEvent event) {
+        if (event.getConfig().getSpec() != SPEC || !(event instanceof net.minecraftforge.fml.event.config.ModConfigEvent.Loading
+                || event instanceof net.minecraftforge.fml.event.config.ModConfigEvent.Reloading)) return;
+        var invalid = java.util.EnumSet.noneOf(AnchorVariant.class);
+        validate(invalid, AnchorVariant.FLUX, FE_CAPACITY.get(), FE_PER_TICK.get());
+        validate(invalid, AnchorVariant.SOURCE, SOURCE_CAPACITY.get(), SOURCE_PER_TICK.get());
+        validate(invalid, AnchorVariant.LIFEFORCE, LIFEFORCE_CAPACITY.get(), LIFEFORCE_PER_TICK.get());
+        validate(invalid, AnchorVariant.PRESSURE, AIR_CAPACITY.get(), AIR_PER_TICK.get());
+        invalidCapacityPairs = java.util.Set.copyOf(invalid);
+    }
+
+    private static void validate(java.util.Set<AnchorVariant> invalid, AnchorVariant variant, int capacity, int cost) {
+        if (AnchorMath.canProvideTick(capacity, cost)) return;
+        invalid.add(variant);
+        ArcaneChunkLoadersMod.LOGGER.error("{} loading disabled: buffer capacity {} cannot supply per-tick cost {} (stored charge retained)",
+                variant.id(), capacity, cost);
+    }
+
+    public static boolean hasValidCost(AnchorVariant variant) { return !invalidCapacityPairs.contains(variant); }
+
+    static String atmosphereDimension() { return canonicalDimension(ATMOSPHERE.get()); }
+
+    static String canonicalDimension(String value) {
+        return net.minecraft.resources.ResourceLocation.parse(value).toString();
     }
 
     private AnchorConfig() {}

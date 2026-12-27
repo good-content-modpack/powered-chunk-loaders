@@ -51,14 +51,16 @@ public final class AtmosphericPackets {
         CHANNEL.sendToServer(new Change(n.pos, n.id, radius, priority));
     }
     static void echoes(MinecraftServer server, String home, Map<UUID,Atmosphere.Site> sites, Map<UUID,AethereumAllocation.State> states) {
+        var columns = new ArrayList<AtmosphericEchoIndex.Echo>();
+        sites.forEach((id,site) -> {
+            if (!site.dimension().equals(home)) columns.add(new AtmosphericEchoIndex.Echo(site.pos().getX(), site.pos().getZ(),
+                    states.containsKey(id) ? states.get(id).name() : "DISABLED"));
+        });
+        var index = new AtmosphericEchoIndex(columns);
         for (var player : server.getPlayerList().getPlayers()) {
             if (!player.serverLevel().dimension().location().toString().equals(home)) continue;
-            var echoes = new ArrayList<Echo>();
-            sites.forEach((id,s) -> {
-                var pos = s.pos();
-                if (!s.dimension().equals(home) && Math.hypot(player.getX()-pos.getX(), player.getZ()-pos.getZ()) < 768)
-                    echoes.add(new Echo(pos.getX(), pos.getZ(), states.containsKey(id) ? states.get(id).name() : "DISABLED"));
-            });
+            var echoes = index.nearby(player.getX(), player.getZ()).stream()
+                    .map(e -> new Echo(e.x(), e.z(), e.state())).toList();
             CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), new Sky(home, echoes));
         }
     }

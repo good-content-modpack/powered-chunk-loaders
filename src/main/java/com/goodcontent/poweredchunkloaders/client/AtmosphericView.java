@@ -12,6 +12,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.network.chat.Component;
+import net.minecraft.world.phys.AABB;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.*;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -65,12 +66,22 @@ public final class AtmosphericView extends Screen {
         var level = Minecraft.getInstance().level;
         if (level == null || sky == null || sky.echoes().isEmpty() || !sky.dimension().equals(level.dimension().location().toString())) return;
         var eye = event.getCamera().getPosition();
+        var frustum = event.getFrustum();
+        double radius = AethereumAllocation.ECHO_RADIUS, maxCenterDistance = radius + AethereumAllocation.ECHO_VIEW_DISTANCE;
+        double bottom = level.getMinBuildHeight(), top = level.getMaxBuildHeight();
+        var visible = sky.echoes().stream().filter(e -> {
+            double x=e.x()+0.5,z=e.z()+0.5,dx=x-eye.x,dz=z-eye.z;
+            return dx*dx+dz*dz <= maxCenterDistance*maxCenterDistance && (frustum == null ||
+                    frustum.isVisible(new AABB(x-radius,bottom,z-radius,x+radius,top+1,z+radius)));
+        }).toList();
+        if (visible.isEmpty()) return;
         RenderSystem.enableBlend(); RenderSystem.defaultBlendFunc(); RenderSystem.disableCull(); RenderSystem.depthMask(false);
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
         var buf = Tesselator.getInstance().getBuilder();
         buf.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_COLOR);
         var pose = event.getPoseStack().last().pose();
-        for (var e : sky.echoes()) {
+        double low=bottom-eye.y, high=top-eye.y;
+        for (var e : visible) {
             int rgb = switch (e.state()) {
                 case "SUPPLIED", "STANDBY" -> 0x69ffdd;
                 case "STARVED" -> 0xffaf5c;
@@ -79,9 +90,8 @@ public final class AtmosphericView extends Screen {
             };
             double x = e.x()+0.5-eye.x, z = e.z()+0.5-eye.z;
             for (int i=0;i<192;i++) {
-                double a = i*Math.PI/96, b = (i+1)*Math.PI/96, r = AethereumAllocation.ECHO_RADIUS;
-                double x0=x+r*Math.cos(a), z0=z+r*Math.sin(a), x1=x+r*Math.cos(b), z1=z+r*Math.sin(b);
-                double low=level.getMinBuildHeight()-eye.y, high=level.getMaxBuildHeight()-eye.y;
+                double a = i*Math.PI/96, b = (i+1)*Math.PI/96;
+                double x0=x+radius*Math.cos(a), z0=z+radius*Math.sin(a), x1=x+radius*Math.cos(b), z1=z+radius*Math.sin(b);
                 wall(buf,pose,x0,z0,x1,z1,low,high,rgb,i%12==0 ? 34 : 14);
                 for (double h=low;h<high;h+=16) wall(buf,pose,x0,z0,x1,z1,h,h+0.24,rgb,76);
             }

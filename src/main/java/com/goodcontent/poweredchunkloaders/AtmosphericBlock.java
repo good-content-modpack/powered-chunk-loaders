@@ -33,6 +33,12 @@ public final class AtmosphericBlock extends BaseEntityBlock {
         super.onRemove(state, level, pos, next, moving);
     }
 
+    @Override public void neighborChanged(BlockState state, Level level, BlockPos pos, Block neighbor, BlockPos from, boolean moving) {
+        super.neighborChanged(state, level, pos, neighbor, from, moving);
+        if (kind == Kind.ANCHOR && level instanceof ServerLevel server && server.hasChunkAt(pos)
+                && server.getBlockEntity(pos) instanceof Node node) Atmosphere.get(server).neighborSignalChanged(server, node);
+    }
+
     @Override public InteractionResult use(BlockState state, Level level, BlockPos pos, Player player, InteractionHand hand, BlockHitResult hit) {
         if (player instanceof ServerPlayer user && level.getBlockEntity(pos) instanceof Node node) {
             String status = Atmosphere.get(user.serverLevel()).status(node);
@@ -66,6 +72,9 @@ public final class AtmosphericBlock extends BaseEntityBlock {
             if (tag.hasUUID("Node")) id = tag.getUUID("Node");
             radius = Math.max(0, Math.min(3, tag.getInt("Radius")));
             priority = tag.getInt("Priority");
+            if (level instanceof ServerLevel server && server.getServer().isSameThread()
+                    && server.getChunkSource().getChunkNow(worldPosition.getX() >> 4, worldPosition.getZ() >> 4) != null
+                    && server.getBlockEntity(worldPosition) == this) Atmosphere.get(server).register(server, this);
         }
     }
 }

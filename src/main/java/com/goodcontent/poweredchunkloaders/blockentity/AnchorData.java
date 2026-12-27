@@ -4,6 +4,7 @@ import com.goodcontent.poweredchunkloaders.ArcaneChunkLoadersMod;
 import com.goodcontent.poweredchunkloaders.diagnostics.PlaytestDiagnostics;
 import com.goodcontent.poweredchunkloaders.diagnostics.PlaytestLog;
 import com.goodcontent.poweredchunkloaders.AnchorMath;
+import com.goodcontent.poweredchunkloaders.OwnedTickingTickets;
 import com.goodcontent.poweredchunkloaders.data.AnchorSavedData;
 import com.goodcontent.poweredchunkloaders.api.event.ArcaneAnchorProgressEvent;
 import net.minecraft.core.BlockPos;
@@ -12,6 +13,8 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.level.ChunkPos;
 import net.minecraftforge.common.world.ForgeChunkManager;
 
+import java.util.HashSet;
+import java.util.Set;
 import java.util.UUID;
 
 public final class AnchorData {
@@ -20,15 +23,22 @@ public final class AnchorData {
     private String placerName = "unknown";
     private boolean registered;
     private boolean ticketsActive;
+    private boolean ticketsReconciled;
+    private boolean placementPending;
+    private boolean freshPlacement;
     private boolean lastVisualActive;
+    private boolean visualInitialized;
     private boolean remoteTicketVerified;
     private int syncCountdown;
     private String lastObservedState;
 
-    public void placedBy(UUID playerId, String playerName) {
+    public void placedBy(UUID playerId, String playerName, boolean publishPlacement) {
         placerId = playerId;
         placerName = playerName;
+        placementPending = publishPlacement;
+        freshPlacement = publishPlacement;
         registered = false;
+        ticketsReconciled = false;
     }
 
     public UUID id() { return id; }
@@ -38,44 +48,59 @@ public final class AnchorData {
 
     public void tick(AnchorAccess owner) {
         ServerLevel level = owner.serverLevel();
+        if (AnchorSavedData.get(level).isReadOnly()) return;
         ensureRegistered(owner);
+        if (placementPending && level.getBlockEntity(owner.anchorPos()) == owner) {
+            placementPending = false;
+            freshPlacement = false;
+            owner.markAnchorChanged();
+            var player = placerId == null ? null : level.getServer().getPlayerList().getPlayer(placerId);
+            if (player != null) postProgress(player, ArcaneAnchorProgressEvent.Stage.PLACED);
+            if (level.getBlockEntity(owner.anchorPos()) != owner) return;
+        }
         owner.passiveCharge();
         boolean redstoneDisabled = level.hasNeighborSignal(owner.anchorPos());
-        boolean active = false;
         boolean enabled = com.goodcontent.poweredchunkloaders.AnchorConfig.LOADING.get(owner.variant()).get();
-        if (enabled && !redstoneDisabled) active = owner.consumePower(level.getGameTime());
-
-        if (active != ticketsActive) {
-            setTickets(level, owner.anchorPos(), active);
-            ticketsActive = active;
+        boolean validCost = com.goodcontent.poweredchunkloaders.AnchorConfig.hasValidCost(owner.variant());
+        boolean powered = enabled && validCost && !redstoneDisabled && owner.consumePower(level.getGameTime());
+        boolean previousTickets = ticketsActive;
+        if (!ticketsReconciled || powered != ticketsActive) {
+            ticketsReconciled = reconcileTickets(level, owner.anchorPos(), powered);
+            ticketsActive = powered && ticketsReconciled;
         }
+        boolean active = powered && ticketsActive;
+        boolean ticketsChanged = previousTickets != ticketsActive;
         if (active && !remoteTicketVerified && placerId != null) {
             var player = level.getServer().getPlayerList().getPlayer(placerId);
-            if (player != null && (player.serverLevel() != level || player.blockPosition().distSqr(owner.anchorPos()) > remoteRangeSquared(player))) {
-                net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new ArcaneAnchorProgressEvent(
-                        player, id, ArcaneAnchorProgressEvent.Stage.REMOTE_TICKET_VERIFIED));
+            if (realPlayer(player) && !hasNearbyPlayer(level, owner.anchorPos())
+                    && OwnedTickingTickets.actual(level, owner.anchorPos()).equals(expectedTickets(owner.anchorPos()))) {
                 remoteTicketVerified = true;
                 owner.markAnchorChanged();
+                postProgress(player, ArcaneAnchorProgressEvent.Stage.REMOTE_TICKET_VERIFIED);
+                if (level.getBlockEntity(owner.anchorPos()) != owner) return;
             }
         }
-        boolean visualChanged = active != lastVisualActive;
+        boolean visualChanged = !visualInitialized || active != lastVisualActive;
         if (visualChanged) {
             owner.setVisualActive(active);
             lastVisualActive = active;
-            owner.markAnchorChanged();
+            visualInitialized = true;
         }
+        if (visualChanged || ticketsChanged) owner.markAnchorChanged();
 
-        if (--syncCountdown <= 0 || visualChanged) {
+        if (--syncCountdown <= 0 || visualChanged || ticketsChanged) {
             syncCountdown = 20;
-            updateSaved(owner, !enabled ? "loading_disabled" : redstoneDisabled ? "redstone_disabled" : active ? "active" : "starved");
+            updateSaved(owner, !enabled ? "loading_disabled" : !validCost ? "invalid_capacity" : redstoneDisabled ? "redstone_disabled"
+                    : active ? "active" : powered ? "ticket_unavailable" : "starved");
         }
     }
 
     public void onRemoved(AnchorAccess owner) {
         ServerLevel level = owner.serverLevel();
-        if (ticketsActive) setTickets(level, owner.anchorPos(), false);
+        var record = AnchorSavedData.get(level).removeOwned(id, level.dimension().location().toString(), owner.anchorPos(), owner.variant());
+        if (record == null) return;
+        reconcileTickets(level, owner.anchorPos(), false);
         ticketsActive = false;
-        AnchorSavedData.get(level).remove(id);
         if (PlaytestDiagnostics.LOG.enabled("anchor")) PlaytestDiagnostics.LOG.event("anchor", "anchor.removed", "server", "applied", "registry_removed",
             () -> PlaytestLog.fields("anchor", id, "ticket_release", "requested_if_active"));
     }
@@ -85,6 +110,13 @@ public final class AnchorData {
         UUID requested = id;
         id = AnchorSavedData.get(owner.serverLevel()).register(owner.serverLevel(), id, owner.anchorPos(), owner.variant(), placerId, placerName);
         registered = true;
+        if (!requested.equals(id)) {
+            ticketsActive = false;
+            ticketsReconciled = false;
+            if (!freshPlacement) placementPending = false;
+            remoteTicketVerified = false;
+            owner.markAnchorChanged();
+        }
         if (PlaytestDiagnostics.LOG.enabled("anchor")) PlaytestDiagnostics.LOG.event("anchor", "anchor.registered", "server", "applied",
             requested.equals(id) ? "identity_retained" : "identity_collision_reassigned", () -> PlaytestLog.fields("anchor", id, "variant", owner.variant()));
     }
@@ -103,23 +135,50 @@ public final class AnchorData {
         }
     }
 
-    private static void setTickets(ServerLevel level, BlockPos owner, boolean add) {
-        ChunkPos center = new ChunkPos(owner);
+    private static Set<Long> expectedTickets(BlockPos owner) {
+        var center = new ChunkPos(owner);
+        var expected = new HashSet<Long>();
+        for (var offset : AnchorMath.centered3x3()) expected.add(ChunkPos.asLong(center.x + offset.x(), center.z + offset.z()));
+        return expected;
+    }
+
+    private static boolean reconcileTickets(ServerLevel level, BlockPos owner, boolean add) {
+        Set<Long> wanted = add ? expectedTickets(owner) : Set.of();
+        Set<Long> actual = OwnedTickingTickets.actual(level, owner);
         int accepted = 0;
-        for (AnchorMath.ChunkOffset offset : AnchorMath.centered3x3()) {
-            if (ForgeChunkManager.forceChunk(level, ArcaneChunkLoadersMod.MOD_ID, owner,
-                    center.x + offset.x(), center.z + offset.z(), add, true)) accepted++;
+        for (long current : actual) if (!wanted.contains(current)) {
+            var chunk = new ChunkPos(current);
+            if (ForgeChunkManager.forceChunk(level, ArcaneChunkLoadersMod.MOD_ID, owner, chunk.x, chunk.z, false, true)) accepted++;
+        }
+        for (long missing : wanted) if (!actual.contains(missing)) {
+            var chunk = new ChunkPos(missing);
+            if (ForgeChunkManager.forceChunk(level, ArcaneChunkLoadersMod.MOD_ID, owner, chunk.x, chunk.z, true, true)) accepted++;
         }
         if (PlaytestDiagnostics.LOG.enabled("tickets")) {
             final int returnedTrue = accepted;
             PlaytestDiagnostics.LOG.debug("tickets", "anchor.tickets", PlaytestLog.Context.server(level.dimension().location().toString(), level.getGameTime()),
                 "requested", add ? "acquire" : "release", () -> PlaytestLog.fields("owner_pos_long", owner.asLong()) + com.goodcontent.poweredchunkloaders.diagnostics.FeatureObservation.fields(returnedTrue));
         }
+        return OwnedTickingTickets.actual(level, owner).equals(wanted);
     }
 
-    private static double remoteRangeSquared(net.minecraft.server.level.ServerPlayer player) {
-        double blocks = Math.max(2, player.server.getPlayerList().getViewDistance()) * 16.0;
-        return blocks * blocks;
+    private static boolean realPlayer(net.minecraft.server.level.ServerPlayer player) {
+        return player != null && player.isAlive() && !player.isSpectator() && !(player instanceof net.minecraftforge.common.util.FakePlayer);
+    }
+
+    private static boolean hasNearbyPlayer(ServerLevel level, BlockPos owner) {
+        var center = new ChunkPos(owner);
+        int range = level.getServer().getPlayerList().getSimulationDistance() + 1;
+        return level.players().stream().filter(AnchorData::realPlayer).anyMatch(player ->
+                Math.abs((long)player.chunkPosition().x - center.x) <= range && Math.abs((long)player.chunkPosition().z - center.z) <= range);
+    }
+
+    private void postProgress(net.minecraft.server.level.ServerPlayer player, ArcaneAnchorProgressEvent.Stage stage) {
+        try {
+            net.minecraftforge.common.MinecraftForge.EVENT_BUS.post(new ArcaneAnchorProgressEvent(player, id, stage));
+        } catch (RuntimeException error) {
+            ArcaneChunkLoadersMod.LOGGER.warn("Progress listener failed for committed anchor {} stage {}", id, stage, error);
+        }
     }
 
     public void save(CompoundTag tag) {
@@ -128,6 +187,7 @@ public final class AnchorData {
         tag.putString("placerName", placerName);
         tag.putBoolean("ticketsActive", ticketsActive);
         tag.putBoolean("remoteTicketVerified", remoteTicketVerified);
+        tag.putBoolean("anchorPlacementPending", placementPending);
     }
 
     public void load(CompoundTag tag) {
@@ -136,6 +196,10 @@ public final class AnchorData {
         placerName = tag.contains("placerName") ? tag.getString("placerName") : "unknown";
         ticketsActive = tag.getBoolean("ticketsActive");
         remoteTicketVerified = tag.getBoolean("remoteTicketVerified");
+        placementPending = tag.getBoolean("anchorPlacementPending");
+        freshPlacement = false;
+        ticketsReconciled = false;
+        visualInitialized = false;
         registered = false;
     }
 }
