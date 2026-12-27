@@ -151,10 +151,10 @@ public final class CanonicalPolicyFixture {
                     "Canonical inputs do not belong to actual launched native working directory");
             JsonObject marker = JsonParser.parseString(Files.readString(run.resolve("source-fixture.json"))).getAsJsonObject();
             require(run.toString().equals(marker.get("working_directory").getAsString())
-                            && marker.get("expected_native_tests").getAsInt() == 12
+                            && marker.get("expected_native_tests").getAsInt() == 13
                             && marker.get("old_world_absent").getAsBoolean()
                             && marker.get("old_latest_log_absent").getAsBoolean(),
-                    "Missing actual unchanged12-test fresh source-fixture binding");
+                    "Missing actual 13-test fresh source-fixture binding");
             JsonObject proof = verifySelectedResources(inputs, event.getServer().getPackRepository().getSelectedPacks(),
                     event.getServer().getResourceManager());
             proof.addProperty("phase", "ServerAboutToStartEvent before GameTestServer.loadLevel/start/first test tick");

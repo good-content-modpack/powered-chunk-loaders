@@ -38,7 +38,11 @@ class GlmRecipeControls(unittest.TestCase):
             b'"seed_nurseries:propagation"', b'"better_bumblezone_crops:propagation"')
         self.assertEqual('9b0ed9960fe69febf4d07b517fa8afac28b002bdf322acd91e363629c453dcf3', p.sha(prior))
         self.assertNotEqual(SCOPE['canonical_Root_index_sha256'], p.sha(prior))
-        self.assertEqual(self.projection(root=json.loads(prior)), self.projection())
+        previous = self.projection(root=json.loads(prior))
+        outside = previous['root_ordered_entries_outside_domain']
+        self.assertEqual(['better_wild_fruit_trees:no_propagules', 'better_bumblezone_crops:propagation'], outside[-2:])
+        outside[-2:] = ['wild_fruit_trees:no_propagules', 'seed_nurseries:propagation']
+        self.assertEqual(previous, self.projection())
 
     def test_actual18_roots_D16_Root16_typed13_and_all207_rows(self):
         data = self.projection()
