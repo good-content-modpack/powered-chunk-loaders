@@ -86,9 +86,15 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     }
     doLast {
         def nativeDebug = new File(run, 'logs/debug.log')
-        if (!nativeDebug.isFile() || !nativeDebug.readLines().any { line ->
-                line.contains('BC_ANCHORS_REGISTRY_CALLBACK_V1 attempt=' + run.name + ' phase=before_register') &&
-                line.contains('modid=create registry=') && line.contains('warn_enabled=') })
+        boolean observed = nativeDebug.isFile() && nativeDebug.withReader('UTF-8') { reader ->
+            String line
+            while ((line = reader.readLine()) != null) {
+                if (line.contains('BC_ANCHORS_REGISTRY_CALLBACK_V1 attempt=' + run.name + ' phase=before_register') &&
+                        line.contains('modid=create registry=') && line.contains('warn_enabled=')) return true
+            }
+            return false
+        }
+        if (!observed)
             throw new GradleException('Missing nonce-bound original Create pre-register callback observation')
         def proofFile = new File(run, 'fixture-glm-load-proof.json')
         if (!proofFile.isFile()) throw new GradleException('Missing actual original-apply RETURN/effective-stack/public-loaded proof')

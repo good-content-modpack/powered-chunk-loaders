@@ -1,6 +1,8 @@
 package com.goodcontent.poweredchunkloaders.nativefixture.glm;
 
+import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 
@@ -11,27 +13,41 @@ public record RegistryCallbackSnapshot(int size, boolean empty, int keys, int vi
 
     public static RegistryCallbackSnapshot read(int size, boolean empty,
             Map<?, ? extends Collection<?>> view, Function<Object, String> keyScalar) {
+        return measure(size, empty, view).describe(keyScalar);
+    }
+
+    private record Sample(Object key, int count) {}
+    record Measurement(RegistryCallbackSnapshot counts, List<Sample> samples) {
+        RegistryCallbackSnapshot describe(Function<Object, String> keyScalar) {
+            StringBuilder entries = new StringBuilder();
+            for (var sample : samples) {
+                if (!entries.isEmpty()) entries.append(',');
+                entries.append(scalar(keyScalar.apply(sample.key()))).append(':').append(sample.count());
+            }
+            return new RegistryCallbackSnapshot(counts.size(), counts.empty(), counts.keys(), counts.visitedKeys(),
+                    counts.collectionSum(), counts.truncated(), entries.toString());
+        }
+    }
+
+    static Measurement measure(int size, boolean empty, Map<?, ? extends Collection<?>> view) {
         int keys = view.size(), visited = 0;
         long sum = 0;
-        StringBuilder entries = new StringBuilder();
+        List<Sample> samples = new ArrayList<>(8);
         var iterator = view.entrySet().iterator();
         while (visited < MAX_KEYS && iterator.hasNext()) {
             var entry = iterator.next();
             int count = entry.getValue().size();
-            // Only the first eight names are printed; all <=128 collection sizes are counted.
-            if (visited < 8) {
-                if (visited != 0) entries.append(',');
-                entries.append(scalar(keyScalar.apply(entry.getKey()))).append(':').append(count);
-            }
+            if (visited < 8) samples.add(new Sample(entry.getKey(), count));
             sum += count;
             visited++;
         }
-        return new RegistryCallbackSnapshot(size, empty, keys, visited, sum,
-            iterator.hasNext() || keys > visited, entries.toString());
+        return new Measurement(new RegistryCallbackSnapshot(size, empty, keys, visited, sum,
+                iterator.hasNext() || keys > visited, ""), samples);
     }
 
     public boolean asymmetric() {
-        return !truncated && (size != collectionSum || empty != (keys == 0));
+        return empty != (keys == 0) || empty != (size == 0) || collectionSum > size
+                || (!truncated && collectionSum < size);
     }
 
     public String fields() {

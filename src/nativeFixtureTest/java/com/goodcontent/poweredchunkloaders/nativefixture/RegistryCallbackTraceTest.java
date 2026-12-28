@@ -133,6 +133,9 @@ public final class RegistryCallbackTraceTest {
         for (int i = 0; i < 129; i++) large.put("k" + i, List.of(1));
         var truncated = RegistryCallbackSnapshot.read(129, false, large, k -> (String) k);
         assertTrue(truncated.truncated()); assertFalse(truncated.asymmetric()); assertEquals(128, truncated.visitedKeys());
+        assertTrue(RegistryCallbackSnapshot.read(0, true, large, k -> (String) k).asymmetric());
+        assertTrue(RegistryCallbackSnapshot.read(127, false, large, k -> (String) k).asymmetric());
+        assertFalse(RegistryCallbackSnapshot.read(150, false, large, k -> (String) k).asymmetric());
         assertFalse(RegistryCallbackSnapshot.scalar("unsafe\n key").contains("\n"));
     }
     @Test public void pureNonceAndIndependentQuotasAreBounded() {
@@ -145,8 +148,10 @@ public final class RegistryCallbackTraceTest {
         int ordinary = 0, asymmetric = 0, register = 0;
         // Saturating bootstrap observations must not consume the pre-register reserve.
         for (int i = 0; i < 1000; i++) if (budget.reserveCapture(false)) ordinary++;
+        assertTrue(budget.begin(false), "asymmetric budget still gives reason to inspect");
         for (int i = 0; i < 1000; i++) if (budget.reserveCapture(true)) asymmetric++;
-        for (int i = 0; i < 1000; i++) if (budget.reserveRegister()) register++;
+        assertFalse(budget.begin(false), "exhausted callback does not enter map observation");
+        for (int i = 0; i < 1000; i++) if (budget.begin(true)) register++;
         assertEquals(32, ordinary); assertEquals(32, asymmetric); assertEquals(64, register);
         assertEquals(128, ordinary + asymmetric + register);
         assertFalse(budget.reserveCapture(false)); assertFalse(budget.reserveCapture(true)); assertFalse(budget.reserveRegister());

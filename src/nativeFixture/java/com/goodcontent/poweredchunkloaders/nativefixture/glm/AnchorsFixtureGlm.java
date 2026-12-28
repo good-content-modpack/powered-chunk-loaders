@@ -119,7 +119,7 @@ public final class AnchorsFixtureGlm {
         require(!stack.isEmpty() && stack.size() <= 64, "Unexpected index stack size");
         for (var resource : stack) {
             JsonObject part = json(read(resource.open()));
-            if (part.get("replace").getAsBoolean()) effective.clear();
+            if (net.minecraft.util.GsonHelper.getAsBoolean(part, "replace", false)) effective.clear();
             for (var entry : part.getAsJsonArray("entries")) {
                 String id = entry.getAsString();
                 effective.remove(id);

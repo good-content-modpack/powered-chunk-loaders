@@ -19,6 +19,8 @@ import java.util.UUID;
 
 public final class KineticAnchorBlockEntity extends KineticBlockEntity implements AnchorAccess {
     private final AnchorData anchor = new AnchorData();
+    private final ChargeIndicatorSync indicator = new ChargeIndicatorSync();
+    private boolean batchingCharge, dirtyInBatch;
     private int charge;
     private int lastCapacity;
     private long retainedCharge;
@@ -29,8 +31,18 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
 
     @Override public void tick() {
         super.tick();
-        if (level instanceof ServerLevel) {
-            anchor.tick(this);
+        if (level instanceof ServerLevel server) {
+            int before = charge, capacityBefore = lastCapacity;
+            long retainedBefore = retainedCharge;
+            batchingCharge = true;
+            dirtyInBatch = false;
+            try { anchor.tick(this); }
+            finally {
+                batchingCharge = false;
+                if (!dirtyInBatch && (before != charge || capacityBefore != lastCapacity || retainedBefore != retainedCharge)) setChanged();
+            }
+            if (server.getBlockEntity(worldPosition) == this && indicator.due(server.getGameTime(), AnchorMath.chargeSegments(chargeFraction())))
+                syncIndicator(server);
         } else if (level != null && getBlockState().getValue(ArcaneAnchorBlock.ACTIVE)
                 && level.getGameTime() % 20 == 0 && level.random.nextInt(3) == 0) {
             level.addParticle(net.minecraft.core.particles.ParticleTypes.ENCHANT,
@@ -43,13 +55,11 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
     public void removed() { if (level instanceof ServerLevel) anchor.onRemoved(this); }
 
     public InteractionResult interact(Player player, InteractionHand hand) {
+        if (!player.getItemInHand(hand).isEmpty()) return InteractionResult.PASS;
         if (level == null || level.isClientSide) return InteractionResult.SUCCESS;
-        if (player.getItemInHand(hand).isEmpty()) {
-            player.displayClientMessage(Component.literal("Kinetic Chunk Anchor: " + chargeText() +
+        player.displayClientMessage(Component.literal("Kinetic Chunk Anchor: " + chargeText() +
                     (!AnchorConfig.LOADING.get(variant()).get() ? " (loading disabled)" : level.hasNeighborSignal(worldPosition) ? " (redstone disabled)" : anchor.ticketsActive() ? " (active)" : " (starved)")), true);
-            return InteractionResult.CONSUME;
-        }
-        return InteractionResult.PASS;
+        return InteractionResult.CONSUME;
     }
 
     @Override public ServerLevel serverLevel() { return (ServerLevel) level; }
@@ -60,7 +70,7 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         int capacity = reconcileCapacity();
         if (!isOverStressed() && Math.abs(getSpeed()) >= AnchorConfig.KINETIC_MIN_RPM.get()) {
             int next = AnchorMath.chargeWithCapacity(charge, AnchorConfig.KINETIC_CHARGE_RATE.get(), capacity);
-            if (next != charge) { charge = next; setChanged(); }
+            if (next != charge) { charge = next; markChargeChanged(); }
         }
     }
     private int reconcileCapacity() {
@@ -70,7 +80,7 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
             charge = adjusted.active();
             retainedCharge = adjusted.retained();
             lastCapacity = adjusted.lastCapacity();
-            setChanged();
+            markChargeChanged();
         }
         return capacity;
     }
@@ -78,7 +88,7 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         reconcileCapacity();
         if (charge <= 0) return false;
         charge--;
-        setChanged();
+        markChargeChanged();
         return true;
     }
     @Override public double chargeFraction() { return AnchorMath.chargeFraction(charge, AnchorConfig.KINETIC_CAPACITY.get()); }
@@ -88,7 +98,18 @@ public final class KineticAnchorBlockEntity extends KineticBlockEntity implement
         if (level != null && getBlockState().getValue(ArcaneAnchorBlock.ACTIVE) != active)
             level.setBlock(worldPosition, getBlockState().setValue(ArcaneAnchorBlock.ACTIVE, active), 3);
     }
-    @Override public void markAnchorChanged() { setChanged(); sendData(); }
+    private void markChargeChanged() { if (!batchingCharge) setChanged(); }
+
+    @Override public void markAnchorChanged() {
+        if (!batchingCharge || !dirtyInBatch) setChanged();
+        if (batchingCharge) dirtyInBatch = true;
+        if (level instanceof ServerLevel server) syncIndicator(server);
+    }
+
+    private void syncIndicator(ServerLevel server) {
+        indicator.sent(server.getGameTime(), AnchorMath.chargeSegments(chargeFraction()));
+        sendData();
+    }
     @Override public float calculateStressApplied() { return AnchorConfig.KINETIC_STRESS_IMPACT.get().floatValue(); }
 
     @Override protected void write(CompoundTag tag, boolean clientPacket) {

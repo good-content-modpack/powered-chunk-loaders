@@ -12,6 +12,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestGenerator;
 import net.minecraft.gametest.framework.GameTestHelper;
+import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.TestFunction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -231,47 +232,79 @@ public final class AnchorLifecycleGameTests {
         return (ArcaneAnchorBlockEntity) block.newBlockEntity(helper.absolutePos(ANCHOR), block.defaultBlockState());
     }
 
-    @GameTest(templateNamespace = ArcaneChunkLoadersMod.MOD_ID, template = "blank", timeoutTicks = 160)
-    public static void tickingTicketsFollowPowerRedstoneAndRemoval(GameTestHelper helper) {
+    private static void removeOriginalAnchor(GameTestHelper helper, ArcaneAnchorBlockEntity original) {
+        if (original != null && helper.getBlockEntity(ANCHOR) == original) helper.setBlock(ANCHOR, Blocks.AIR);
+    }
+
+    private record OwnedFluxFixture(GameTestHelper helper, ArcaneAnchorBlockEntity anchor) {
+        Runnable step(Runnable action) { return guarded(action, false); }
+        Runnable until(Runnable action) { return guarded(action, true); }
+        private Runnable guarded(Runnable action, boolean retryAssertion) {
+            return () -> {
+                try { action.run(); }
+                catch (RuntimeException | Error failure) {
+                    if (!(retryAssertion && failure instanceof GameTestAssertException)) {
+                        try { removeOriginalAnchor(helper, anchor); }
+                        catch (RuntimeException cleanup) { if (failure != cleanup) failure.addSuppressed(cleanup); }
+                    }
+                    throw failure;
+                }
+            };
+        }
+    }
+
+    private static OwnedFluxFixture placeOwnedFluxFixture(GameTestHelper helper, int timeout) {
         helper.setBlock(ANCHOR, AnchorRegistries.ANCHORS.get(AnchorVariant.FLUX).get());
         var anchor = (ArcaneAnchorBlockEntity) helper.getBlockEntity(ANCHOR);
+        // Only the still-running attempt reaches the framework's first timeout tick.
+        helper.runAtTickTime(timeout + 1L, () -> removeOriginalAnchor(helper, anchor));
+        return new OwnedFluxFixture(helper, anchor);
+    }
+
+    @GameTest(templateNamespace = ArcaneChunkLoadersMod.MOD_ID, template = "blank", timeoutTicks = 160)
+    public static void tickingTicketsFollowPowerRedstoneAndRemoval(GameTestHelper helper) {
+        var fixture = placeOwnedFluxFixture(helper, 160);
+        var anchor = fixture.anchor();
+        fixture.step(() -> {
         var energy = anchor.getCapability(ForgeCapabilities.ENERGY).orElseThrow(IllegalStateException::new);
         BlockPos owner = helper.absolutePos(ANCHOR);
         Set<Long> expected = centeredChunks(owner);
         energy.receiveEnergy(AnchorConfig.FE_PER_TICK.get() * 3, false);
         helper.startSequence()
-                .thenWaitUntil(() -> assertTickets(helper, owner, expected, "powered anchor"))
-                .thenWaitUntil(() -> assertTickets(helper, owner, Set.of(), "starved anchor"))
-                .thenExecute(() -> energy.receiveEnergy(AnchorConfig.FE_PER_TICK.get() * 100, false))
-                .thenWaitUntil(() -> assertTickets(helper, owner, expected, "refilled anchor"))
-                .thenExecute(() -> helper.setBlock(SWITCH, Blocks.REDSTONE_BLOCK))
-                .thenWaitUntil(() -> {
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, owner, expected, "powered anchor")))
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, owner, Set.of(), "starved anchor")))
+                .thenExecute(fixture.step(() -> energy.receiveEnergy(AnchorConfig.FE_PER_TICK.get() * 100, false)))
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, owner, expected, "refilled anchor")))
+                .thenExecute(fixture.step(() -> helper.setBlock(SWITCH, Blocks.REDSTONE_BLOCK)))
+                .thenWaitUntil(fixture.until(() -> {
                     assertTickets(helper, owner, Set.of(), "redstone-disabled anchor");
                     helper.assertTrue(energy.getEnergyStored() > 0, "redstone release must happen before fuel starvation");
-                })
-                .thenExecute(() -> helper.setBlock(SWITCH, Blocks.AIR))
-                .thenWaitUntil(() -> assertTickets(helper, owner, expected, "re-enabled anchor"))
-                .thenExecute(() -> helper.setBlock(ANCHOR, Blocks.AIR))
-                .thenExecute(() -> {
+                }))
+                .thenExecute(fixture.step(() -> helper.setBlock(SWITCH, Blocks.AIR)))
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, owner, expected, "re-enabled anchor")))
+                .thenExecute(fixture.step(() -> removeOriginalAnchor(helper, anchor)))
+                .thenExecute(fixture.step(() -> {
                     assertTickets(helper, owner, Set.of(), "removed anchor");
                     helper.assertTrue(AnchorSavedData.get(helper.getLevel()).byId(anchor.anchorId()) == null,
                             "block removal must remove the saved ownership record");
-                })
+                }))
                 .thenSucceed();
+        }).run();
     }
 
     @GameTest(templateNamespace = ArcaneChunkLoadersMod.MOD_ID, template = "blank", timeoutTicks = 100)
     public static void savedOwnershipAndBlockIdentityRoundTrip(GameTestHelper helper) {
-        helper.setBlock(ANCHOR, AnchorRegistries.ANCHORS.get(AnchorVariant.FLUX).get());
-        var anchor = (ArcaneAnchorBlockEntity) helper.getBlockEntity(ANCHOR);
+        var fixture = placeOwnedFluxFixture(helper, 100);
+        var anchor = fixture.anchor();
+        fixture.step(() -> {
         var player = new FakePlayer(helper.getLevel(), new GameProfile(UUID.randomUUID(), "anchor_owner"));
         var state = helper.getBlockState(ANCHOR);
         state.getBlock().setPlacedBy(helper.getLevel(), helper.absolutePos(ANCHOR), state, player, ItemStack.EMPTY);
         anchor.getCapability(ForgeCapabilities.ENERGY).orElseThrow(IllegalStateException::new)
                 .receiveEnergy(AnchorConfig.FE_PER_TICK.get() * 100, false);
         helper.startSequence()
-                .thenWaitUntil(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)), "owned anchor"))
-                .thenExecute(() -> {
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)), "owned anchor")))
+                .thenExecute(fixture.step(() -> {
                     var owner = helper.absolutePos(ANCHOR);
                     var saved = anchor.saveWithoutMetadata();
                     helper.assertTrue(saved.getBoolean("ticketsActive"), "fixture must retain powered intent");
@@ -282,10 +315,10 @@ public final class AnchorLifecycleGameTests {
                     }
                     assertTickets(helper, owner, Set.of(), "powered NBT fixture without owned tickets");
                     anchor.load(saved);
-                })
-                .thenWaitUntil(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)),
-                        "first tick rebuilds actual ticket ownership after loaded intent"))
-                .thenExecute(() -> {
+                }))
+                .thenWaitUntil(fixture.until(() -> assertTickets(helper, helper.absolutePos(ANCHOR), centeredChunks(helper.absolutePos(ANCHOR)),
+                        "first tick rebuilds actual ticket ownership after loaded intent")))
+                .thenExecute(fixture.step(() -> {
                     try {
                         AnchorSavedData live = AnchorSavedData.get(helper.getLevel());
                         AnchorSavedData restored = AnchorSavedData.load(live.save(new CompoundTag()));
@@ -307,10 +340,11 @@ public final class AnchorLifecycleGameTests {
                         helper.assertTrue(restoredBlock.saveWithoutMetadata().getUUID("placerId").equals(player.getUUID()),
                                 "block entity NBT must preserve its placer");
                     } finally {
-                        helper.setBlock(ANCHOR, Blocks.AIR);
+                        removeOriginalAnchor(helper, anchor);
                     }
-                })
+                }))
                 .thenSucceed();
+        }).run();
     }
 
     private static Set<Long> centeredChunks(BlockPos pos) {

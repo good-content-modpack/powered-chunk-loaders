@@ -48,9 +48,10 @@ public final class AnchorData {
 
     public void tick(AnchorAccess owner) {
         ServerLevel level = owner.serverLevel();
-        if (AnchorSavedData.get(level).isReadOnly()) return;
+        // A queued ticker from a rolled-back placement must not register or claim tickets.
+        if (level.getBlockEntity(owner.anchorPos()) != owner || AnchorSavedData.get(level).isReadOnly()) return;
         ensureRegistered(owner);
-        if (placementPending && level.getBlockEntity(owner.anchorPos()) == owner) {
+        if (placementPending) {
             placementPending = false;
             freshPlacement = false;
             owner.markAnchorChanged();

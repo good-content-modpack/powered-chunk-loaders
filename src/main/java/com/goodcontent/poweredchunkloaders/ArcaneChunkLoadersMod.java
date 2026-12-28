@@ -40,7 +40,9 @@ public final class ArcaneChunkLoadersMod {
             var data = AnchorSavedData.get(level);
             if (data.isReadOnly()) return;
             var invalidOwners = new ArrayList<>(helper.getBlockTickets().keySet());
-            invalidOwners.removeIf(pos -> data.hasRestorableAnchor(level, pos));
+            var restorable = data.restorablePositions(level.dimension().location().toString(),
+                    variant -> AnchorConfig.LOADING.get(variant).get());
+            invalidOwners.removeIf(restorable::contains);
             invalidOwners.forEach(helper::removeAllTickets);
         });
     }

@@ -47,6 +47,7 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     public static final TagKey<net.minecraft.world.item.Item> MALUM_SPIRITS = TagKey.create(
             Registries.ITEM, new ResourceLocation(ArcaneChunkLoadersMod.MOD_ID, "malum_spirits"));
     private final AnchorData anchor = new AnchorData();
+    private final ChargeIndicatorSync indicator = new ChargeIndicatorSync();
     private final AnchorVariant variant;
     private int fe;
     private int source;
@@ -85,6 +86,9 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
 
     public static void serverTick(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, ArcaneAnchorBlockEntity blockEntity) {
         blockEntity.anchor.tick(blockEntity);
+        int segments = AnchorMath.chargeSegments(blockEntity.chargeFraction());
+        if (level.getBlockEntity(pos) == blockEntity && blockEntity.indicator.due(level.getGameTime(), segments))
+            blockEntity.syncIndicator();
     }
 
     public static void clientTick(net.minecraft.world.level.Level level, BlockPos pos, BlockState state, ArcaneAnchorBlockEntity blockEntity) {
@@ -113,9 +117,11 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
     }
 
     public InteractionResult interact(Player player, InteractionHand hand) {
-        if (level == null || level.isClientSide) return InteractionResult.SUCCESS;
         ItemStack held = player.getItemInHand(hand);
-        if (variant == AnchorVariant.SPIRIT && !held.isEmpty() && held.is(MALUM_SPIRITS)) {
+        boolean capturesSpirit = variant == AnchorVariant.SPIRIT && !held.isEmpty() && held.is(MALUM_SPIRITS);
+        if (!held.isEmpty() && !capturesSpirit) return InteractionResult.PASS;
+        if (level == null || level.isClientSide) return InteractionResult.SUCCESS;
+        if (capturesSpirit) {
             ItemStack remainder = spirits.insertItem(0, held.copy(), false);
             int moved = held.getCount() - remainder.getCount();
             if (moved > 0 && !player.getAbilities().instabuild) held.shrink(moved);
@@ -264,7 +270,14 @@ public final class ArcaneAnchorBlockEntity extends BlockEntity implements Anchor
 
     private void setChangedAndSync() {
         setChanged();
-        if (level != null) level.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), 3);
+        syncIndicator();
+    }
+
+    private void syncIndicator() {
+        if (level instanceof ServerLevel server) {
+            indicator.sent(server.getGameTime(), AnchorMath.chargeSegments(chargeFraction()));
+            server.sendBlockUpdated(worldPosition, getBlockState(), getBlockState(), net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
     }
 
     private boolean isLifeEssence(FluidStack stack) {

@@ -13,6 +13,9 @@ public final class RegistryCallbackBudget {
             && attempt.equals(manifestAttempt) && manifestHash != null && manifestHash.matches("[0-9a-f]{64}");
     }
 
+    public boolean begin(boolean beforeRegister) {
+        return beforeRegister ? reserveRegister() : ordinary.get() < 32 || asymmetric.get() < 32;
+    }
     public boolean reserveRegister() { return take(register, 64); }
     public boolean reserveCapture(boolean observedAsymmetry) { return take(observedAsymmetry ? asymmetric : ordinary, 32); }
 

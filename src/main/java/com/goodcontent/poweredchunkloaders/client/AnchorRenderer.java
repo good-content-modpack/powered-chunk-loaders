@@ -1,5 +1,6 @@
 package com.goodcontent.poweredchunkloaders.client;
 
+import com.goodcontent.poweredchunkloaders.AnchorMath;
 import com.goodcontent.poweredchunkloaders.block.ArcaneAnchorBlock;
 import com.goodcontent.poweredchunkloaders.blockentity.AnchorAccess;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -20,9 +21,11 @@ public final class AnchorRenderer<T extends BlockEntity & AnchorAccess> implemen
     public void render(T anchor, float partialTick, PoseStack pose, MultiBufferSource buffers, int packedLight, int packedOverlay) {
         if (anchor.getLevel() == null) return;
         boolean active = anchor.getBlockState().getValue(ArcaneAnchorBlock.ACTIVE);
-        float time = anchor.getLevel().getGameTime() + partialTick;
-        float rotation = active ? time * 0.35f : 22.5f;
-        float bob = active ? (float) Math.sin(time * 0.08f) * 0.035f : 0.0f;
+        long tick = anchor.getLevel().getGameTime();
+        double time = tick + (double) partialTick;
+        float rotation = active ? AnchorMath.animationAngle(tick, partialTick, 0.35) : 22.5f;
+        float secondRotation = active ? AnchorMath.animationAngle(tick, partialTick, -0.35 * 0.72) : -16.2f;
+        float bob = active ? (float) Math.sin(time * 0.08) * 0.035f : 0.0f;
 
         pose.pushPose();
         pose.translate(0.5, 0.72 + bob, 0.5);
@@ -31,7 +34,7 @@ public final class AnchorRenderer<T extends BlockEntity & AnchorAccess> implemen
         pose.popPose();
 
         renderRing(pose, buffers, packedLight, rotation, false);
-        renderRing(pose, buffers, packedLight, -rotation * 0.72f, true);
+        renderRing(pose, buffers, packedLight, secondRotation, true);
         renderChargeRunes(anchor, pose, buffers, packedLight);
     }
 
@@ -48,7 +51,7 @@ public final class AnchorRenderer<T extends BlockEntity & AnchorAccess> implemen
     }
 
     private static void renderChargeRunes(AnchorAccess anchor, PoseStack pose, MultiBufferSource buffers, int light) {
-        int lit = (int) Math.ceil(anchor.chargeFraction() * 9.0);
+        int lit = AnchorMath.chargeSegments(anchor.chargeFraction());
         for (int index = 0; index < lit; index++) {
             int x = index % 3;
             int z = index / 3;

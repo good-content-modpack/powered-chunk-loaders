@@ -70,9 +70,19 @@ public final class AnchorSavedData extends SavedData {
         return record;
     }
 
+    public java.util.Set<BlockPos> restorablePositions(String dimension, java.util.function.Predicate<AnchorVariant> enabled) {
+        var variants = java.util.EnumSet.noneOf(AnchorVariant.class);
+        for (var variant : AnchorVariant.values()) if (enabled.test(variant)) variants.add(variant);
+        var positions = new java.util.HashSet<BlockPos>();
+        for (var record : records.values()) {
+            if (record.restorable && record.dimension.equals(dimension) && variants.contains(record.variant)) positions.add(record.pos);
+        }
+        return positions;
+    }
+
     public boolean hasRestorableAnchor(ServerLevel level, BlockPos pos) {
-        String dimension = level.dimension().location().toString();
-        return records.values().stream().anyMatch(record -> record.restorable && com.goodcontent.poweredchunkloaders.AnchorConfig.LOADING.get(record.variant).get() && record.dimension.equals(dimension) && record.pos.equals(pos));
+        return restorablePositions(level.dimension().location().toString(),
+                variant -> com.goodcontent.poweredchunkloaders.AnchorConfig.LOADING.get(variant).get()).contains(pos);
     }
 
     public boolean hasRestorableAnchor(BlockPos pos) {

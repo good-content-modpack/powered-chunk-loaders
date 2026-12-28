@@ -62,18 +62,20 @@ public final class AnchorConfig {
         if (event.getConfig().getSpec() != SPEC || !(event instanceof net.minecraftforge.fml.event.config.ModConfigEvent.Loading
                 || event instanceof net.minecraftforge.fml.event.config.ModConfigEvent.Reloading)) return;
         var invalid = java.util.EnumSet.noneOf(AnchorVariant.class);
-        validate(invalid, AnchorVariant.FLUX, FE_CAPACITY.get(), FE_PER_TICK.get());
-        validate(invalid, AnchorVariant.SOURCE, SOURCE_CAPACITY.get(), SOURCE_PER_TICK.get());
-        validate(invalid, AnchorVariant.LIFEFORCE, LIFEFORCE_CAPACITY.get(), LIFEFORCE_PER_TICK.get());
-        validate(invalid, AnchorVariant.PRESSURE, AIR_CAPACITY.get(), AIR_PER_TICK.get());
+        validate(invalid, AnchorVariant.FLUX, FE_CAPACITY, FE_PER_TICK);
+        validate(invalid, AnchorVariant.SOURCE, SOURCE_CAPACITY, SOURCE_PER_TICK);
+        validate(invalid, AnchorVariant.LIFEFORCE, LIFEFORCE_CAPACITY, LIFEFORCE_PER_TICK);
+        validate(invalid, AnchorVariant.PRESSURE, AIR_CAPACITY, AIR_PER_TICK);
         invalidCapacityPairs = java.util.Set.copyOf(invalid);
     }
 
-    private static void validate(java.util.Set<AnchorVariant> invalid, AnchorVariant variant, int capacity, int cost) {
-        if (AnchorMath.canProvideTick(capacity, cost)) return;
+    private static void validate(java.util.Set<AnchorVariant> invalid, AnchorVariant variant,
+                                 ForgeConfigSpec.IntValue capacity, ForgeConfigSpec.IntValue cost) {
+        int available = capacity.get(), required = cost.get();
+        if (AnchorMath.canProvideTick(available, required)) return;
         invalid.add(variant);
-        ArcaneChunkLoadersMod.LOGGER.error("{} loading disabled: buffer capacity {} cannot supply per-tick cost {} (stored charge retained)",
-                variant.id(), capacity, cost);
+        ArcaneChunkLoadersMod.LOGGER.error("{} loading disabled: {}={} cannot supply {}={} per tick (stored charge retained)",
+                variant.id(), String.join(".", capacity.getPath()), available, String.join(".", cost.getPath()), required);
     }
 
     public static boolean hasValidCost(AnchorVariant variant) { return !invalidCapacityPairs.contains(variant); }

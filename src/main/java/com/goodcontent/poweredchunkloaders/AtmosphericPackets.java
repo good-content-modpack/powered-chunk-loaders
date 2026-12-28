@@ -12,11 +12,11 @@ import java.util.*;
 
 public final class AtmosphericPackets {
     private static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
-            new ResourceLocation(ArcaneChunkLoadersMod.MOD_ID, "atmosphere"), () -> "1", "1"::equals, "1"::equals);
+            new ResourceLocation(ArcaneChunkLoadersMod.MOD_ID, "atmosphere"), () -> "2", "2"::equals, "2"::equals);
     public record Settings(BlockPos pos, UUID id, int radius, int priority, String status) {}
     public record Echo(int x, int z, String state) {}
     public record Sky(String dimension, List<Echo> echoes) {}
-    private record Change(BlockPos pos, UUID id, int radius, int priority) {}
+    private record Change(BlockPos pos, UUID id, int baseRadius, int basePriority, int radius, int priority) {}
 
     static void register() {
         CHANNEL.messageBuilder(Settings.class, 0, NetworkDirection.PLAY_TO_CLIENT)
@@ -24,17 +24,25 @@ public final class AtmosphericPackets {
                 .decoder(b -> new Settings(b.readBlockPos(), b.readUUID(), b.readInt(), b.readInt(), b.readUtf()))
                 .consumerMainThread((m,ctx) -> AtmosphericView.open(m)).add();
         CHANNEL.messageBuilder(Change.class, 1, NetworkDirection.PLAY_TO_SERVER)
-                .encoder((m,b) -> { b.writeBlockPos(m.pos); b.writeUUID(m.id); b.writeInt(m.radius); b.writeInt(m.priority); })
-                .decoder(b -> new Change(b.readBlockPos(), b.readUUID(), b.readInt(), b.readInt()))
+                .encoder((m,b) -> { b.writeBlockPos(m.pos); b.writeUUID(m.id); b.writeInt(m.baseRadius); b.writeInt(m.basePriority);
+                    b.writeInt(m.radius); b.writeInt(m.priority); })
+                .decoder(b -> new Change(b.readBlockPos(), b.readUUID(), b.readInt(), b.readInt(), b.readInt(), b.readInt()))
                 .consumerMainThread((m,ctx) -> {
                     var p = ctx.get().getSender();
                     if (p == null || p.isSpectator() || !p.mayBuild() || !p.isAlive() || !p.blockPosition().closerThan(m.pos, 8)
-                            || m.radius < 0 || m.radius > 3 || !p.serverLevel().hasChunkAt(m.pos)
+                            || m.baseRadius < 0 || m.baseRadius > 3 || m.radius < 0 || m.radius > 3 || !p.serverLevel().hasChunkAt(m.pos)
                             || !p.serverLevel().mayInteract(p, m.pos)) return;
                     if (p.serverLevel().getBlockEntity(m.pos) instanceof AtmosphericBlock.Node n && n.id.equals(m.id)
                             && n.kind == AtmosphericBlock.Kind.ANCHOR) {
-                        n.radius = m.radius; n.priority = m.priority; n.setChanged();
-                        Atmosphere.get(p.serverLevel()).register(p.serverLevel(), n);
+                        var current = new AtmosphericSettingsEdit(n.radius, n.priority);
+                        var updated = AtmosphericSettingsEdit.apply(new AtmosphericSettingsEdit(m.baseRadius, m.basePriority),
+                                new AtmosphericSettingsEdit(m.radius, m.priority), current);
+                        if (updated == null) {
+                            open(p, n, "Settings changed. Review and reapply.");
+                        } else if (!updated.equals(current)) {
+                            n.radius = updated.radius(); n.priority = updated.priority(); n.setChanged();
+                            Atmosphere.get(p.serverLevel()).register(p.serverLevel(), n);
+                        }
                     }
                 }).add();
         CHANNEL.messageBuilder(Sky.class, 2, NetworkDirection.PLAY_TO_CLIENT)
@@ -48,7 +56,7 @@ public final class AtmosphericPackets {
         CHANNEL.send(PacketDistributor.PLAYER.with(() -> p), new Settings(n.getBlockPos(), n.id, n.radius, n.priority, status));
     }
     public static void change(Settings n, int radius, int priority) {
-        CHANNEL.sendToServer(new Change(n.pos, n.id, radius, priority));
+        CHANNEL.sendToServer(new Change(n.pos, n.id, n.radius, n.priority, radius, priority));
     }
     static void echoes(MinecraftServer server, String home, Map<UUID,Atmosphere.Site> sites, Map<UUID,AethereumAllocation.State> states) {
         var columns = new ArrayList<AtmosphericEchoIndex.Echo>();

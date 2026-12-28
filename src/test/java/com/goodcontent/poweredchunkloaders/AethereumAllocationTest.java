@@ -26,6 +26,25 @@ final class AethereumAllocationTest {
         assertFalse(new Column(Integer.MIN_VALUE, 0).covers(new Column(Integer.MAX_VALUE, 0)));
     }
 
+    @Test void overlappingPassesOnlyCheckEachDimensionQualifiedChunkOnce() {
+        var first = anchor(1, LOCAL, 0, 1, 0);
+        var second = anchor(2, REMOTE, 0, 1, 0);
+        var third = anchor(3, REMOTE, 0, 1, 0);
+        var calls = new java.util.HashMap<Chunk, Integer>();
+        var simulated = AethereumAllocation.memoizedPlayerCoverage(c -> {
+            calls.merge(c, 1, Integer::sum);
+            return c.dimension().equals(LOCAL);
+        });
+        var anchors = List.of(first, second, third);
+        var result = plan(LOCAL, anchors, SUPPLIERS, 9, simulated);
+        assertEquals(State.STANDBY, result.states().get(first.id()));
+        assertEquals(State.SUPPLIED, result.states().get(second.id()));
+        assertEquals(State.SUPPLIED, result.states().get(third.id()));
+        assertEquals(result, plan(LOCAL, anchors, SUPPLIERS, 9, simulated));
+        assertEquals(18, calls.size());
+        assertTrue(calls.values().stream().allMatch(n -> n == 1));
+    }
+
     @Test void localFirstThenNumericalPriorityAndStableTies() {
         var local = anchor(5, LOCAL, 0, 0, Integer.MIN_VALUE);
         var low = anchor(1, REMOTE, 0, 0, 2);

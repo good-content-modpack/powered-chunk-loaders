@@ -33,26 +33,42 @@ final class ReflectionBoundaryTest {
             "getConstructor", "getConstructors", "getDeclaredConstructor", "getDeclaredConstructors",
             "setAccessible", "trySetAccessible", "newProxyInstance");
 
-    // JVM symbolic names are separate UTF8 constants: getMethodName is not Class.getMethod.
-    // Keep namespace/descriptor scanning, and match complete API names rather than byte substrings.
-    private static List<String> classTokens(byte[] bytes) throws IOException {
-        var result = new ArrayList<String>();
+    private record MethodRef(int owner, int pair) {}
+    private record NameAndType(int name) {}
+    private record ClassRef(int name) {}
+    private record ClassTokens(List<String> text, List<String> forbiddenCalls) {}
+
+    private static ClassTokens classTokens(byte[] bytes) throws IOException {
+        var text = new ArrayList<String>();
+        var calls = new ArrayList<String>();
         try (var input = new DataInputStream(new ByteArrayInputStream(bytes))) {
             if (input.readInt() != 0xCAFEBABE) throw new IOException("Invalid class file");
             input.readUnsignedShort(); input.readUnsignedShort();
             int size = input.readUnsignedShort();
+            var pool = new Object[size];
             for (int i = 1; i < size; i++) {
                 switch (input.readUnsignedByte()) {
-                    case 1 -> result.add(input.readUTF());
-                    case 3, 4, 9, 10, 11, 12, 17, 18 -> input.skipNBytes(4);
+                    case 1 -> { String value = input.readUTF(); pool[i] = value; text.add(value); }
+                    case 3, 4, 9, 17, 18 -> input.skipNBytes(4);
                     case 5, 6 -> { input.skipNBytes(8); i++; }
-                    case 7, 8, 16, 19, 20 -> input.skipNBytes(2);
+                    case 7 -> pool[i] = new ClassRef(input.readUnsignedShort());
+                    case 8, 16, 19, 20 -> input.skipNBytes(2);
+                    case 10, 11 -> pool[i] = new MethodRef(input.readUnsignedShort(), input.readUnsignedShort());
+                    case 12 -> { pool[i] = new NameAndType(input.readUnsignedShort()); input.skipNBytes(2); }
                     case 15 -> input.skipNBytes(3);
                     default -> throw new IOException("Unknown constant-pool tag");
                 }
             }
+            for (Object constant : pool) {
+                if (constant instanceof MethodRef ref) {
+                    String owner = (String) pool[((ClassRef) pool[ref.owner()]).name()];
+                    String name = (String) pool[((NameAndType) pool[ref.pair()]).name()];
+                    if (REFLECTION_METHODS.contains(name) && (owner.equals("java/lang/Class")
+                            || owner.startsWith("java/lang/reflect/"))) calls.add(owner + "." + name);
+                }
+            }
         }
-        return result;
+        return new ClassTokens(text, calls);
     }
 
     private static List<Path> runtimeRoots(String kind) {
@@ -73,11 +89,12 @@ final class ReflectionBoundaryTest {
                 for (Path path : paths.filter(Files::isRegularFile)
                         .filter(file -> !binary || file.toString().endsWith(".class")).toList()) {
                     byte[] bytes = Files.readAllBytes(path);
-                    var tokens = binary ? classTokens(bytes) : List.of(new String(bytes, java.nio.charset.StandardCharsets.UTF_8));
-                    for (String body : tokens) {
+                    var tokens = binary ? classTokens(bytes)
+                            : new ClassTokens(List.of(new String(bytes, java.nio.charset.StandardCharsets.UTF_8)), List.of());
+                    for (String body : tokens.text()) {
                         for (String marker : markers) if (body.contains(marker)) result.add(path + ": " + marker);
-                        if (binary && REFLECTION_METHODS.contains(body)) result.add(path + ": " + body);
                     }
+                    for (String call : tokens.forbiddenCalls()) result.add(path + ": " + call);
                 }
             }
         }
@@ -99,6 +116,8 @@ final class ReflectionBoundaryTest {
     }
     private static final class AllowedStackMetadata {
         static String name(StackWalker.StackFrame frame) { return frame.getMethodName(); }
+        static String getFields() { return "getMethod"; }
+        static String label() { return getFields(); }
     }
 
     @Test

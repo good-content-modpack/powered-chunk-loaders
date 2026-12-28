@@ -1,6 +1,7 @@
 package com.goodcontent.poweredchunkloaders.item;
 
 import com.goodcontent.poweredchunkloaders.AnchorVariant;
+import com.goodcontent.poweredchunkloaders.AnchorMath;
 import net.minecraft.ChatFormatting;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
@@ -41,8 +42,8 @@ public final class AnchorBlockItem extends BlockItem {
             case SOURCE -> tag.getInt("source") + " Source";
             case LIFEFORCE -> tag.getCompound("lifeforce").getInt("Amount") + " mB life essence";
             case PRESSURE -> tag.getInt("air") + " air";
-            case SOUL -> tag.getInt("soul") + " soul energy";
-            case SPIRIT -> spiritCount(tag.getCompound("spirits")) + " spirits";
+            case SOUL -> tag.getInt("soul") + " soul energy" + AnchorMath.prepaidSuffix(tag.getInt("soulServiceCreditTicks"));
+            case SPIRIT -> spiritCount(tag.getCompound("spirits")) + " spirits" + AnchorMath.prepaidSuffix(tag.getInt("spiritServiceCreditTicks"));
         };
     }
 

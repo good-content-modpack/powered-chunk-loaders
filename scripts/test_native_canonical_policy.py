@@ -5,6 +5,7 @@ import json
 import os
 from pathlib import Path
 import shutil
+import stat
 import unittest
 import uuid
 import zipfile
@@ -40,8 +41,17 @@ class CanonicalInputs(unittest.TestCase):
         path.chmod(0o644); path.write_bytes(b'{}\n')
         with self.assertRaises(p.FixtureError): p.validate_inputs(ROOT, snapshot)
 
+    @staticmethod
+    def make_disposable_directories_removable(destination):
+        if destination.is_symlink() or not destination.is_dir():
+            return
+        for path in [destination, *destination.rglob('*')]:
+            if not path.is_symlink() and path.is_dir():
+                path.chmod(stat.S_IMODE(path.stat().st_mode) | stat.S_IWUSR)
+
     def test_transport_readonly_exact_and_no_world_preparation(self):
         destination, run = self.layout()
+        self.addCleanup(self.make_disposable_directories_removable, destination)
         receipt = p.materialize(ROOT, SNAPSHOT, destination, run)
         self.assertEqual(str(destination.resolve()), receipt['input_directory'])
         self.assertEqual(str(run.resolve()), receipt['actual_configured_run'])

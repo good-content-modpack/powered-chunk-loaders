@@ -22,6 +22,16 @@ public final class AnchorMath {
         return Math.max(0.0, Math.min(1.0, stored / (double) capacity));
     }
 
+    public static int chargeSegments(double fraction) {
+        return (int)Math.ceil(Math.max(0.0, Math.min(1.0, fraction)) * 9.0);
+    }
+
+    public static float animationAngle(long tick, float partialTick, double degreesPerTick) {
+        return (float)(((tick + (double)partialTick) * degreesPerTick) % 360.0);
+    }
+
+    public static String prepaidSuffix(int ticks) { return ticks > 0 ? "; " + ticks + " prepaid ticks" : ""; }
+
     /** A lower capacity never makes an insertion withdraw already stored charge. */
     public static int acceptedInsertion(int stored, int capacity, int requested) {
         long room = Math.max(0L, (long) capacity - stored);

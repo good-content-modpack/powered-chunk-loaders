@@ -307,7 +307,17 @@ def main():
     parser.add_argument('--output',type=Path)
     parser.add_argument('--verify',type=Path)
     args=parser.parse_args()
-    data=verify(args.verify) if args.verify else prepare(args.bindings,args.root,'anchors',args.output)
+    preparation = ('bindings', 'root', 'output')
+    supplied = [name for name in preparation if getattr(args, name) is not None]
+    if args.verify is not None:
+        if supplied:
+            parser.error('--verify cannot be combined with --bindings, --root or --output')
+        verify(args.verify)
+    else:
+        missing = ['--' + name for name in preparation if name not in supplied]
+        if missing:
+            parser.error('required preparation arguments: ' + ', '.join(missing))
+        prepare(args.bindings, args.root, 'anchors', args.output)
     print('Anchors exact16 canonical GLM source inputs verified; NOT native loading acceptance')
 
 if __name__ == '__main__':

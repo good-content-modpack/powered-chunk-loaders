@@ -121,8 +121,15 @@ public final class ChunkLoaderCommands {
                         double x = feet.getX() + 0.5, z = feet.getZ() + 0.5;
                         if (x <= border.getMinX() || x >= border.getMaxX()
                                 || z <= border.getMinZ() || z >= border.getMaxZ()) continue;
-                        if (level.getBlockState(feet).isAir() && level.getBlockState(feet.above()).isAir()
-                                && level.getBlockState(feet.below()).isFaceSturdy(level, feet.below(), net.minecraft.core.Direction.UP)) return feet;
+                        var head = feet.above();
+                        var below = feet.below();
+                        if (level.isOutsideBuildHeight(head) || level.isOutsideBuildHeight(below)) continue;
+                        var chunk = level.getChunkSource().getChunkNow(feet.getX() >> 4, feet.getZ() >> 4);
+                        if (chunk == null) continue;
+                        var floor = chunk.getBlockState(below);
+                        if (chunk.getBlockState(feet).isAir() && chunk.getBlockState(head).isAir()
+                                && !net.minecraft.world.entity.EntityType.PLAYER.isBlockDangerous(floor)
+                                && floor.isFaceSturdy(level, below, net.minecraft.core.Direction.UP)) return feet;
                     }
                 }
             }

@@ -72,7 +72,7 @@ public final class ExecutionReporter implements TestReporter {
 
     private void write() {
         try {
-            Files.createDirectories(output.getParent());
+            Files.createDirectories(output.toAbsolutePath().getParent());
             Files.writeString(output, new GsonBuilder().setPrettyPrinting().create().toJson(report));
         } catch (IOException failure) {
             throw new IllegalStateException("Cannot write GameTest execution evidence to " + output, failure);

@@ -66,6 +66,25 @@ class AnchorSaveRecoveryTest {
         assertEquals(BlockPos.ZERO, valid.byId(good.getUUID("id")).pos());
     }
 
+    @Test void restoreCandidatesRequireSameDimensionEnabledVariantAndSavedIntent() {
+        var pos = new BlockPos(8, 65, 17);
+        var approved = entry(UUID.randomUUID(), pos);
+        var disabled = entry(UUID.randomUUID(), pos.east());
+        disabled.putString("variant", "SOURCE");
+        var otherDim = entry(UUID.randomUUID(), pos.west());
+        otherDim.putString("dimension", "minecraft:the_nether");
+        var noTicket = entry(UUID.randomUUID(), pos.north());
+        noTicket.putBoolean("restorable", false);
+        var reads = new java.util.EnumMap<AnchorVariant, Integer>(AnchorVariant.class);
+        var data = AnchorSavedData.load(registry(approved, disabled, otherDim, noTicket));
+        assertEquals(java.util.Set.of(pos), data.restorablePositions("minecraft:overworld", v -> {
+            reads.merge(v, 1, Integer::sum);
+            return v == AnchorVariant.FLUX;
+        }));
+        assertEquals(AnchorVariant.values().length, reads.size());
+        assertTrue(reads.values().stream().allMatch(n -> n == 1));
+    }
+
     @Test void copiedIdentityAtAnotherSiteCannotRemoveTheOriginal() {
         var id = UUID.randomUUID();
         var pos = new BlockPos(8, 65, 17);

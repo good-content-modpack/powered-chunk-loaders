@@ -1,4 +1,6 @@
-import groovy.json.JsonSlurper
+import groovy.json.JsonLexer
+import groovy.json.JsonSlurperClassic
+import groovy.json.JsonTokenType
 
 // The expected profile is reviewed alongside tests; the reporter records runtime IDs.
 def runToken = UUID.randomUUID().toString()
@@ -16,7 +18,19 @@ def validateExecution = { File reportFile, List<String> expected, String token -
             throw new GradleException('GameTest profile must contain unique, nonempty expected IDs')
         }
         if (!reportFile.isFile()) throw new GradleException("Missing fresh GameTest execution report: ${reportFile}")
-        def report = new JsonSlurper().parse(reportFile)
+        def text = reportFile.getText('UTF-8')
+        def lexer = new JsonLexer(new StringReader(text))
+        if (lexer.nextToken()?.type != JsonTokenType.OPEN_CURLY)
+            throw new GradleException('Expected one GameTest execution object')
+        int depth = 1
+        while (depth > 0) {
+            def lexeme = lexer.nextToken()
+            if (lexeme == null) throw new GradleException('Truncated GameTest execution object')
+            if (lexeme.type in [JsonTokenType.OPEN_CURLY, JsonTokenType.OPEN_BRACKET]) depth++
+            if (lexeme.type in [JsonTokenType.CLOSE_CURLY, JsonTokenType.CLOSE_BRACKET]) depth--
+        }
+        if (lexer.nextToken() != null) throw new GradleException('Trailing content in GameTest execution object')
+        def report = new JsonSlurperClassic().parseText(text)
         if (report.run_token != token) throw new GradleException('Stale GameTest execution token')
         if (report.profile != 'full' || report.finished != true) {
             throw new GradleException('GameTest run did not finish the full profile')
@@ -34,10 +48,6 @@ tasks.matching { it.name == 'runGameTestServer' }.configureEach {
     doFirst {
         if (executionReport.get().asFile.exists())
             throw new GradleException('Refusing existing/partial execution evidence; retained unchanged')
-        copy {
-            from(file('src/main/resources/gameteststructures').isDirectory() ? file('src/main/resources/gameteststructures') : file('gameteststructures'))
-            into(runDirectory.get().dir('gameteststructures'))
-        }
     }
     doLast {
         def expected = expectedProfile.readLines().collect { it.trim() }.findAll { it && !it.startsWith('#') }
@@ -63,7 +73,9 @@ tasks.register('verifyGameTestEvidenceGuard') {
             valid + [results: [[id: 'required', status: 'failed']]],
             valid + [results: [[id: 'required', status: 'passed'], [id: 'required', status: 'passed']]],
             valid + [registered: [], results: []]
-        ].collect { groovy.json.JsonOutput.toJson(it) } + ['{"profile":']
+        ].collect { groovy.json.JsonOutput.toJson(it) } + ['{"profile":',
+            groovy.json.JsonOutput.toJson(valid) + ' garbage',
+            groovy.json.JsonOutput.toJson(valid) + groovy.json.JsonOutput.toJson(valid + [finished: false])]
         invalid.eachWithIndex { payload, index ->
             def invalidFixture = new File(fixture.parentFile, 'invalid-' + index + '.json')
             invalidFixture.text = payload
@@ -75,7 +87,7 @@ tasks.register('verifyGameTestEvidenceGuard') {
         boolean rejectedMissing = false
         try { validateExecution(missingFixture, ['required'], 'current') } catch (Exception expected) { rejectedMissing = true }
         if (!rejectedMissing) throw new GradleException('Execution guard accepted missing evidence')
-        logger.lifecycle('GameTest execution guard rejected 11 invalid/missing evidence cases')
+        logger.lifecycle("GameTest execution guard rejected ${invalid.size() + 1} invalid/missing evidence cases")
     }
 }
 tasks.matching { it.name == 'verifyFast' }.configureEach { dependsOn('verifyGameTestEvidenceGuard') }

@@ -64,8 +64,11 @@ project.ext.bcCanonicalProviderRows = {
                     throw new GradleException('Canonical provider source identity differs: ' + path)
                 def tomlEntry = zip.getEntry('META-INF/mods.toml')
                 if (tomlEntry == null) throw new GradleException('Canonical provider lacks mod metadata: ' + path)
-                def toml = zip.getInputStream(tomlEntry).withCloseable { it.getText('UTF-8') }
-                if (!(toml =~ /modId\s*=\s*"${row.mod_id}"/).find()) throw new GradleException('Canonical provider mod identity differs: ' + path)
+                def toml = zip.getInputStream(tomlEntry).withCloseable { it.readNBytes((1 << 20) + 1) }
+                project.exec {
+                    commandLine('python3', '-B', file('gradle/verify-provider-toml.py').absolutePath, row.mod_id)
+                    standardInput = new ByteArrayInputStream(toml)
+                }
             }
             def props = new Properties()
             props.load(new ByteArrayInputStream(metadata))

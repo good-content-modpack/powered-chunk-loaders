@@ -20,28 +20,35 @@ public final class RegistryCallbackTrace {
             if (!RegistryCallbackBudget.bound(attempt, System.getProperty("bc.anchors.fixtureGlm.manifest.attempt"),
                     System.getProperty("bc.anchors.fixtureGlm.manifest.sha256", ""))) return;
             boolean before = phase.equals("before_register");
-            // Always reserve pre-register observations; bootstrap/capture samples cannot consume them.
-            if (before && !BUDGET.reserveRegister()) return;
-            String context = prefix(attempt, phase, source, modid, callbacks, event)
-                + " warn_enabled=" + originalLogger.isWarnEnabled();
-            RegistryCallbackSnapshot snapshot;
+            // Before-register has a separate budget; spent capture buckets do no map work.
+            if (!BUDGET.begin(before)) return;
+            RegistryCallbackSnapshot.Measurement measurement;
             try {
-                snapshot = RegistryCallbackSnapshot.read(callbacks.size(), callbacks.isEmpty(),
-                    callbacks.asMap(), RegistryCallbackTrace::keyScalar);
+                measurement = RegistryCallbackSnapshot.measure(callbacks.size(), callbacks.isEmpty(), callbacks.asMap());
             } catch (Throwable failure) {
-                if (before || BUDGET.reserveCapture(true)) emit(originalLogger, context
-                    + " projection_error=" + RegistryCallbackSnapshot.scalar(failure.getClass().getName()));
+                if (before || BUDGET.reserveCapture(true)) emit(originalLogger,
+                        context(attempt, phase, source, modid, callbacks, event, originalLogger.isWarnEnabled()) + projectionFailure(failure));
                 return;
             }
-            if (!before && !BUDGET.reserveCapture(snapshot.asymmetric())) return;
-            emit(originalLogger, context + " " + snapshot.fields());
+            if (!before && !BUDGET.reserveCapture(measurement.counts().asymmetric())) return;
+            String fields;
+            try {
+                fields = " " + measurement.describe(RegistryCallbackTrace::keyScalar).fields();
+            } catch (Throwable failure) {
+                fields = projectionFailure(failure);
+            }
+            emit(originalLogger, context(attempt, phase, source, modid, callbacks, event, originalLogger.isWarnEnabled()) + fields);
         } catch (Throwable ignored) {
             // Intentionally no throw or fallback: the original method, including its exception, runs.
         }
     }
 
-    private static String prefix(String attempt, String phase, Object source, String modid,
-            Multimap<?, ?> callbacks, RegisterEvent event) {
+    private static String projectionFailure(Throwable failure) {
+        return " projection_error=" + RegistryCallbackSnapshot.scalar(failure.getClass().getName());
+    }
+
+    private static String context(String attempt, String phase, Object source, String modid,
+            Multimap<?, ?> callbacks, RegisterEvent event, boolean warnEnabled) {
         Thread thread = Thread.currentThread();
         return "BC_ANCHORS_REGISTRY_CALLBACK_V1 attempt=" + attempt + " phase=" + phase
             + " manifest_sha256=" + System.getProperty("bc.anchors.fixtureGlm.manifest.sha256")
@@ -51,7 +58,8 @@ public final class RegistryCallbackTrace {
             + " thread_id=" + thread.getId() + " thread=" + RegistryCallbackSnapshot.scalar(thread.getName())
             + " modid=" + RegistryCallbackSnapshot.scalar(modid)
             + " registry=" + (event == null ? "none" : registryScalar(event.getRegistryKey()))
-            + " nonatomic=true ordinary_limit=32 asymmetric_limit=32 register_limit=64";
+            + " nonatomic=true ordinary_limit=32 asymmetric_limit=32 register_limit=64"
+            + " warn_enabled=" + warnEnabled;
     }
 
     private static String registryScalar(Object key) {

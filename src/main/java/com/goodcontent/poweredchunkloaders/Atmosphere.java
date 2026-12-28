@@ -183,10 +183,10 @@ final class Atmosphere extends SavedData {
         }
         int distance = server.getPlayerList().getSimulationDistance();
         int cost = AnchorConfig.SOURCE_PER_CHUNK_SECOND.get();
-        Predicate<Chunk> playerSimulated = c -> levels.get(c.dimension()).players().stream()
+        Predicate<Chunk> playerSimulated = AethereumAllocation.memoizedPlayerCoverage(c -> levels.get(c.dimension()).players().stream()
                 .anyMatch(p -> !p.isSpectator() && !(p instanceof net.minecraftforge.common.util.FakePlayer)
                         && Math.abs((long)p.chunkPosition().x - c.x()) <= distance
-                        && Math.abs((long)p.chunkPosition().z - c.z()) <= distance);
+                        && Math.abs((long)p.chunkPosition().z - c.z()) <= distance));
         var provisional = AethereumAllocation.plan(home, anchors, suppliers, budget(jars, cost), playerSimulated);
         var probes = new HashMap<Chunk,Site>();
         var validated = new ArrayList<Anchor>();

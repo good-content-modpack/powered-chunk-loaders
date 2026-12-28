@@ -105,6 +105,11 @@ public final class AethereumAllocation {
         return new Plan(states, tickets);
     }
 
+    static Predicate<Chunk> memoizedPlayerCoverage(Predicate<Chunk> lookup) {
+        Map<Chunk, Boolean> cache = new HashMap<>();
+        return chunk -> cache.computeIfAbsent(chunk, lookup::test);
+    }
+
     private static long bucket(int x,int z) { return key(Math.floorDiv(x,ECHO_RADIUS),Math.floorDiv(z,ECHO_RADIUS)); }
     private static long key(int x,int z) { return ((long)x<<32) ^ (z&0xffffffffL); }
     private static boolean covered(Map<Long,List<Column>> buckets, Column anchor) {
